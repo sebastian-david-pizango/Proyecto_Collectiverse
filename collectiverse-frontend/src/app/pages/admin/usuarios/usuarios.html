@@ -1,0 +1,85 @@
+<section class="page-head">
+  <div>
+    <h1>Usuarios</h1>
+    <p class="muted">
+      {{ summary().total }} usuarios · {{ summary().admins }} administradores · {{ summary().banned }} baneados
+    </p>
+  </div>
+  <button type="button" class="btn btn-ghost" (click)="load()" [disabled]="loading()">Actualizar</button>
+</section>
+
+<div class="filters card">
+  <label class="field grow">
+    <span>Buscar usuario</span>
+    <input type="search" placeholder="nombre de usuario…" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+  </label>
+</div>
+
+@if (error()) { <p class="alert alert-error">{{ error() }}</p> }
+@if (ok()) { <p class="alert alert-ok">{{ ok() }}</p> }
+
+@if (loading()) {
+  <p class="muted center">Cargando usuarios…</p>
+} @else if (filtered().length === 0) {
+  <p class="muted center">No hay usuarios que coincidan.</p>
+} @else {
+  <div class="table-wrap card">
+    <table class="table">
+      <thead>
+        <tr><th>Usuario</th><th>Rol</th><th>Estado</th><th class="right">Acciones</th></tr>
+      </thead>
+      <tbody>
+        @for (u of filtered(); track u.username) {
+          <tr [class.row-banned]="!u.enabled">
+            <td>
+              <strong>{{ u.username }}</strong>
+              @if (isMe(u)) { <span class="badge badge-muted">tú</span> }
+            </td>
+            <td>
+              @for (r of u.roles; track r) {
+                <span class="badge" [class.badge-admin]="r === 'ADMIN'" [class.badge-muted]="r !== 'ADMIN'">{{ r }}</span>
+              }
+            </td>
+            <td>
+              @if (u.enabled) {
+                <span class="badge badge-ok">Activo</span>
+              } @else {
+                <span class="badge badge-danger">Baneado</span>
+                <div class="small muted">
+                  {{ u.banReason }}
+                  @if (u.bannedBy) { · por &#64;{{ u.bannedBy }} }
+                  @if (u.bannedAt) { · {{ u.bannedAt | date: 'dd/MM/yyyy' }} }
+                </div>
+              }
+            </td>
+            <td class="right">
+              @if (banningUser() === u.username) {
+                <div class="reject-box">
+                  <input type="text" [(ngModel)]="banReason" maxlength="255" placeholder="Motivo del baneo" />
+                  <div class="actions">
+                    <button type="button" class="btn btn-danger" (click)="confirmBan(u)" [disabled]="busy() === u.username">Confirmar baneo</button>
+                    <button type="button" class="btn btn-ghost" (click)="cancelBan()">Cancelar</button>
+                  </div>
+                </div>
+              } @else {
+                <div class="actions end">
+                  @if (!u.enabled) {
+                    <button type="button" class="btn btn-ok" (click)="unban(u)" [disabled]="busy() === u.username">Reactivar</button>
+                  } @else if (!isAdmin(u) && !isMe(u)) {
+                    <button type="button" class="btn btn-ghost" (click)="startBan(u)" [disabled]="busy() === u.username">Banear</button>
+                  }
+                  @if (u.enabled && !isAdmin(u)) {
+                    <button type="button" class="btn btn-ghost" (click)="grantAdmin(u)" [disabled]="busy() === u.username">Hacer admin</button>
+                  }
+                  @if (isAdmin(u) && !isMe(u)) {
+                    <button type="button" class="btn btn-ghost" (click)="revokeAdmin(u)" [disabled]="busy() === u.username">Quitar admin</button>
+                  }
+                </div>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}

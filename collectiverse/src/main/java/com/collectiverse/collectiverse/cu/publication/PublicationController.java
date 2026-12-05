@@ -4,11 +4,13 @@ import java.security.Principal;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
 
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublication;
+import com.collectiverse.collectiverse.cu.publication.request.RequestPublicationUpdate;
 import com.collectiverse.collectiverse.cu.publication.response.ResponsePublication;
 
 /** Endpoints del caso de uso para Publication. */
@@ -22,23 +24,40 @@ public class PublicationController {
         this.useCase = useCase;
     }
 
-    // GET /api/publication -> lista todos
+    // GET /api/publication -> catálogo público (solo publicaciones aprobadas)
     @GetMapping
     public List<ResponsePublication> listar() {
         return useCase.listar();
     }
 
-    // GET /api/publication/{id} -> consulta uno (404 si no existe)
-    @GetMapping("/{id}")
-    public ResponsePublication consultar(@PathVariable Integer id) {
-        return useCase.consultar(id);
+    // GET /api/publication/mine -> mis publicaciones con su estado de moderación (requiere sesión)
+    @GetMapping("/mine")
+    public List<ResponsePublication> listarMias(Principal principal) {
+        return useCase.listarMias(principal.getName());
     }
 
-    // POST /api/publication -> registra (@Valid activa las validaciones del Request)
+    // GET /api/publication/{id} -> consulta una (404 si no existe o si no está aprobada y no es tuya)
+    // "auth" es null cuando quien consulta no inició sesión
+    @GetMapping("/{id}")
+    public ResponsePublication consultar(@PathVariable Integer id, Authentication auth) {
+        String usuario = auth == null ? null : auth.getName();
+        boolean admin = auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return useCase.consultar(id, usuario, admin);
+    }
+
+    // POST /api/publication -> registra; queda PENDIENTE de moderación
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ResponsePublication registrar(@Valid @RequestBody RequestPublication request, Principal principal) {
         // El usuario sale de la sesión autenticada, no del body
         return useCase.registrar(request, principal.getName());
+    }
+
+    // PUT /api/publication/{id} -> edita (solo el dueño); vuelve a quedar PENDIENTE
+    @PutMapping("/{id}")
+    public ResponsePublication editar(@PathVariable Integer id,
+            @Valid @RequestBody RequestPublicationUpdate request, Principal principal) {
+        return useCase.editar(id, request, principal.getName());
     }
 }

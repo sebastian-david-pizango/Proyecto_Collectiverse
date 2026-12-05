@@ -1,0 +1,35 @@
+<header class="topbar" [class.admin]="auth.isAdmin()">
+  <div class="container topbar-inner">
+    @if (auth.isAdmin()) {
+      <a routerLink="/admin" class="brand">Collective<span>verse</span> <em class="admin-tag">ADMIN</em></a>
+
+      <nav class="nav">
+        <a routerLink="/admin/moderacion" routerLinkActive="active">Moderación</a>
+        <a routerLink="/admin/usuarios" routerLinkActive="active">Usuarios</a>
+        <a routerLink="/publicaciones" routerLinkActive="active">Ver catálogo</a>
+        <a routerLink="/cuenta" routerLinkActive="active">Mi cuenta</a>
+      </nav>
+    } @else {
+      <a routerLink="/publicaciones" class="brand">Collective<span>verse</span></a>
+
+      <nav class="nav">
+        <a routerLink="/publicaciones" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Publicaciones</a>
+        <a routerLink="/publicar" routerLinkActive="active">Publicar</a>
+        <a routerLink="/cuenta" routerLinkActive="active">Mi cuenta</a>
+      </nav>
+    }
+
+    <div class="session">
+      @if (auth.username(); as user) {
+        <span class="muted">Hola, <strong>{{ user }}</strong></span>
+        <button type="button" class="btn btn-ghost" (click)="logout()">Salir</button>
+      } @else {
+        <a routerLink="/cuenta" class="btn btn-primary">Identificarse</a>
+      }
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <router-outlet />
+</main>
