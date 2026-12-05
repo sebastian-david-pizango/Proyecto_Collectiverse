@@ -56,6 +56,19 @@ public class Publication {
         exchanges.add(item);
     }
 
+    // --- Moderación (F07) ---
+    @Column(name = "moderation_status", nullable = false, length = 20)
+    private String moderationStatus = ModerationStatus.PENDIENTE;
+
+    @Column(name = "moderation_reason", length = 255)
+    private String moderationReason;
+
+    @Column(name = "moderated_by", length = 50)
+    private String moderatedBy;
+
+    @Column(name = "moderated_at")
+    private LocalDateTime moderatedAt;
+
     // --- Auditoría ---
     @Column(name = "status", nullable = false)
     private Boolean status = true;
@@ -76,6 +89,14 @@ public class Publication {
     private String modifiedBy;
 
     // Getters y Setters...
+    public String getModerationStatus() { return moderationStatus; }
+    public void setModerationStatus(String moderationStatus) { this.moderationStatus = moderationStatus; }
+    public String getModerationReason() { return moderationReason; }
+    public void setModerationReason(String moderationReason) { this.moderationReason = moderationReason; }
+    public String getModeratedBy() { return moderatedBy; }
+    public void setModeratedBy(String moderatedBy) { this.moderatedBy = moderatedBy; }
+    public LocalDateTime getModeratedAt() { return moderatedAt; }
+    public void setModeratedAt(LocalDateTime moderatedAt) { this.moderatedAt = moderatedAt; }
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
     //cambio en get y set

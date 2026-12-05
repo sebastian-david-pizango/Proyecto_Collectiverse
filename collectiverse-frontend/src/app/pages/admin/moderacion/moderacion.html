@@ -1,0 +1,67 @@
+<section class="page-head">
+  <div>
+    <h1>Moderación de publicaciones</h1>
+    <p class="muted">Revisa las publicaciones nuevas o editadas. Solo las <strong>aprobadas</strong> aparecen en el catálogo.</p>
+  </div>
+  <button type="button" class="btn btn-ghost" (click)="load()" [disabled]="loading()">Actualizar</button>
+</section>
+
+<div class="tabs card-tabs">
+  @for (t of tabs; track t.key) {
+    <button type="button" [class.active]="tab() === t.key" (click)="setTab(t.key)">
+      {{ t.label }} <span class="count">{{ counts()[t.key] }}</span>
+    </button>
+  }
+</div>
+
+@if (error()) { <p class="alert alert-error">{{ error() }}</p> }
+
+@if (loading()) {
+  <p class="muted center">Cargando publicaciones…</p>
+} @else if (visible().length === 0) {
+  <p class="muted center">
+    @switch (tab()) {
+      @case ('PENDIENTE') { No hay publicaciones pendientes de revisión. 🎉 }
+      @case ('APROBADA') { Aún no hay publicaciones aprobadas. }
+      @case ('RECHAZADA') { No hay publicaciones rechazadas. }
+    }
+  </p>
+} @else {
+  <div class="cards">
+    @for (p of visible(); track p.id) {
+      <div class="mod-item">
+        <app-publication-card [publication]="p" [product]="products().get(p.idProduct) ?? null" [showModeration]="true" />
+
+        @if (p.moderatedBy) {
+          <p class="small muted">Moderada por &#64;{{ p.moderatedBy }}</p>
+        }
+
+        @if (rejectingId() === p.id) {
+          <div class="reject-box">
+            <label class="field">
+              <span>Motivo del rechazo *</span>
+              <textarea [(ngModel)]="rejectReason" rows="3" maxlength="255" placeholder="Ej. La imagen no corresponde al producto"></textarea>
+            </label>
+            <div class="actions">
+              <button type="button" class="btn btn-danger" (click)="confirmReject(p)" [disabled]="busyId() === p.id">
+                {{ busyId() === p.id ? 'Rechazando…' : 'Confirmar rechazo' }}
+              </button>
+              <button type="button" class="btn btn-ghost" (click)="cancelReject()">Cancelar</button>
+            </div>
+          </div>
+        } @else {
+          <div class="actions">
+            @if (p.moderationStatus !== 'APROBADA') {
+              <button type="button" class="btn btn-ok" (click)="approve(p)" [disabled]="busyId() === p.id">
+                {{ busyId() === p.id ? 'Aprobando…' : 'Aprobar' }}
+              </button>
+            }
+            @if (p.moderationStatus !== 'RECHAZADA') {
+              <button type="button" class="btn btn-ghost" (click)="startReject(p)" [disabled]="busyId() === p.id">Rechazar</button>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+}
