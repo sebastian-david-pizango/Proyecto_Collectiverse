@@ -194,6 +194,7 @@ src/
     │       │       └── RepoReport.java
     │       ├── security/
     │       │   ├── AdminInicial.java
+    │       │   ├── CaptchaService.java             # F01: genera y verifica el CAPTCHA
     │       │   └── SecurityConfig.java
     │       └── CollectiverseApplication.java       # Clase principal (Spring Boot)
     └── resources/
@@ -267,6 +268,63 @@ cd collectiverse-frontend && npm install && npm start
 
 Más detalle en [`collectiverse-frontend/README.md`](collectiverse-frontend/README.md).
 
+## Seguridad: CAPTCHA en login y registro (F01)
+
+El **inicio de sesión** y el **registro** exigen resolver un CAPTCHA. Es **propio** (sin Google reCAPTCHA ni claves de API):
+`CaptchaService` dibuja una imagen PNG con 5 caracteres deformados y ruido. La respuesta correcta **solo vive en el servidor**;
+el navegador recibe únicamente el `id` del desafío y la imagen.
+
+- **Un solo uso:** el desafío se elimina al verificarlo, acierte o falle. Tras un intento fallido hay que pedir uno nuevo
+  (el frontend lo hace solo; también está el botón *↻ Otro*).
+- **Caduca a los 2 minutos** y hay un tope de desafíos pendientes en memoria para evitar que lo inunden.
+- No distingue mayúsculas de minúsculas y evita caracteres que se confunden (0/O, 1/I, 5/S, 2/Z, 8/B).
+- **Login nuevo:** `POST /api/auth/login` valida el CAPTCHA y luego las credenciales. Si son correctas el frontend sigue usando
+  HTTP Basic como antes (el backend sigue siendo stateless). El mensaje de cuenta baneada (F08) solo se muestra con contraseña correcta,
+  y si el usuario no existe se hace igual la comparación de hash para que no se pueda averiguar qué usuarios existen midiendo tiempos.
+- **Registro:** `POST /api/auth/register` ahora también exige `captchaId` y `captchaAnswer`.
+- No requiere migración SQL (el CAPTCHA no se guarda en la base de datos).
+
+> Alcance: el CAPTCHA protege los formularios de ingreso y registro. Las peticiones posteriores siguen autenticándose con
+> HTTP Basic, por lo que `/api/me` con credenciales por Basic no lo pide. Para frenar fuerza bruta contra esa vía haría falta
+> un límite de intentos (rate limiting), que no forma parte de F01.
+
+### Endpoints de F01
+
+| Método y ruta | Quién | Descripción |
+|---|---|---|
+| `GET /api/auth/captcha` | público | Devuelve `{ "id": "...", "image": "data:image/png;base64,..." }` |
+| `POST /api/auth/login` | público | Body: `{ "username", "password", "captchaId", "captchaAnswer" }`. Responde `{ username, roles }`, `400` si el CAPTCHA es incorrecto/expiró, `401` si las credenciales son erróneas o la cuenta está baneada |
+| `POST /api/auth/register` | público | Body: `{ "username", "password", "captchaId", "captchaAnswer" }`. `400` si el CAPTCHA es incorrecto/expiró |
+
+Pruebas: `collectiverse/src/test/java/.../security/CaptchaServiceTest.java` (`./gradlew test`).
+
+## Catálogo: publicaciones recientes primero y filtros (F02)
+
+### Orden
+`GET /api/publication` ahora devuelve **siempre** las publicaciones ordenadas por fecha descendente (la más reciente primero;
+si hay empate, por `id` descendente). Antes no tenía un orden garantizado. En *Mis publicaciones* y en el panel de moderación ya
+salían por fecha descendente.
+
+### Filtros
+El catálogo se filtra **en el backend** (antes solo se filtraba por usuario y tipo en el navegador). Todos los parámetros son
+opcionales y se pueden combinar; los filtros se suman a las reglas de F07/F08 (solo `APROBADAS` y de usuarios no baneados).
+
+| Parámetro | Ejemplo | Descripción |
+|---|---|---|
+| `categoryId` | `?categoryId=2` | Categoría del producto publicado |
+| `type` | `?type=VENTA` | `VENTA` o `INTERCAMBIO` |
+| `minPrice` / `maxPrice` | `?minPrice=50&maxPrice=200` | Rango de precio del producto (inclusive, se puede usar solo uno) |
+| `username` | `?username=joel` | Texto contenido en el nombre del vendedor |
+| `sort` | `?sort=precio_asc` | `recientes` (por defecto), `precio_asc` o `precio_desc` |
+
+Ejemplo: `GET /api/publication?categoryId=2&type=VENTA&minPrice=50&maxPrice=200&sort=precio_asc`
+
+- Valores inválidos responden `400` con un mensaje claro: tipo u orden desconocido, precio negativo, `minPrice > maxPrice` o un número mal escrito.
+- En el frontend (`/publicaciones`) el formulario tiene **Categoría** (se llena con las categorías reales), **Tipo**, **Precio mín./máx.**,
+  **Ordenar por** y el buscador por usuario. Categoría, Tipo y Orden se aplican al elegirlos; los demás con **Buscar**.
+  *Limpiar* vuelve al estado inicial (todo, más recientes primero).
+- No requiere migración SQL.
+
 ## Administración: moderación (F07) y baneo (F08)
 
 Hay un **panel de administrador** (`/admin`) con una ventana distinta a la del usuario normal. Un usuario con `ROLE_ADMIN`
@@ -312,6 +370,40 @@ si no existe. Desde el panel (**Usuarios → Hacer admin**) ese administrador pu
 | `PUT /api/admin/users/{username}/unban` | admin | Reactiva |
 | `PUT /api/admin/users/{username}/grant-admin` | admin | Otorga el rol ADMIN |
 | `PUT /api/admin/users/{username}/revoke-admin` | admin | Quita el rol ADMIN |
+
+## Cómo subir cambios (rama personal → main)
+
+Ningún cambio se sube directo a `main`. El orden obligatorio es:
+
+1. **Primero a tu rama** (`Joel`, `Sebastian`, `Joaquin` o `Nicolas`).
+2. **Después a `main`**, mediante Pull Request (o merge) desde tu rama, una vez revisado.
+
+```bash
+git checkout <tu-rama>                 # 1. trabajar siempre en tu rama
+git pull origin main                   #    (opcional) traer lo último de main antes de empezar
+git add .
+git commit -m "tipo: qué se hizo" -m "Para qué se implementó y por qué"
+git push origin <tu-rama>              # 2. subir a TU rama
+
+# 3. recién después, llevar a main (Pull Request en GitHub: <tu-rama> -> main, o por consola):
+git checkout main && git pull origin main
+git merge <tu-rama>
+git push origin main
+```
+
+### Formato del commit
+
+Cada commit lleva un **título corto** (qué se hizo) y una **descripción breve** (para qué se implementó y por qué):
+
+```
+feat(F01): CAPTCHA en login y registro
+
+Se conectó CaptchaService a POST /api/auth/login y /api/auth/register.
+Se implementó para evitar registros y accesos automatizados (bots / fuerza bruta);
+es de un solo uso y caduca a los 2 minutos.
+```
+
+Prefijos usados: `feat` (funcionalidad nueva), `fix` (corrección), `docs` (documentación), `test` (pruebas), `refactor`.
 
 ## Flujo de trabajo en equipo
 
