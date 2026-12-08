@@ -1,12 +1,15 @@
 package com.collectiverse.collectiverse.cu.publication;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.collectiverse.collectiverse.cu.product.exception.ProductNotFoundException;
+import com.collectiverse.collectiverse.cu.shared.exception.BadRequestException;
 import com.collectiverse.collectiverse.cu.publication.exception.PublicationNotFoundException;
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublication;
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublication.RequestPublicationExchange;
@@ -33,14 +36,63 @@ public class PublicationUseCase {
         this.users = users;
     }
 
-    /** Catálogo público: solo publicaciones APROBADAS y de usuarios que no están baneados. */
+    /**
+     * Catálogo público (F07 + F02): solo publicaciones APROBADAS y de usuarios no baneados.
+     * Siempre sale ordenado: las más recientes primero (o por precio si se pide). Todos los filtros son opcionales.
+     *
+     * @param username   texto contenido en el nombre del vendedor
+     * @param type       VENTA o INTERCAMBIO
+     * @param categoryId categoría del producto publicado
+     * @param minPrice   precio mínimo del producto (inclusive)
+     * @param maxPrice   precio máximo del producto (inclusive)
+     * @param sort       recientes (por defecto), precio_asc o precio_desc
+     */
     @Transactional(readOnly = true)
-    public List<ResponsePublication> listar() {
+    public List<ResponsePublication> listar(String username, String type, Integer categoryId,
+            BigDecimal minPrice, BigDecimal maxPrice, String sort) {
+        String tipo = normalizarTipo(type);
+        if (minPrice != null && minPrice.signum() < 0 || maxPrice != null && maxPrice.signum() < 0) {
+            throw new BadRequestException("El precio no puede ser negativo");
+        }
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new BadRequestException("El precio mínimo no puede ser mayor que el máximo");
+        }
+        Sort orden = ordenar(sort);
+
         Set<String> baneados = users.bannedUsernames();
-        return repository.findByModerationStatusAndStatusTrue(ModerationStatus.APROBADA).stream()
+        return repository.findAll(PublicationSpecs.catalogo(vacioANulo(username), tipo, categoryId, minPrice, maxPrice), orden)
+                .stream()
                 .filter(p -> !baneados.contains(p.getUsername()))
                 .map(PublicationMapper::aResponse)
                 .toList();
+    }
+
+    // --- F02: validación de los parámetros de filtro/orden ---
+
+    private static final Sort MAS_RECIENTES = Sort.by(Sort.Direction.DESC, "date").and(Sort.by(Sort.Direction.DESC, "id"));
+
+    private static Sort ordenar(String sort) {
+        String valor = vacioANulo(sort);
+        if (valor == null || valor.equalsIgnoreCase("recientes")) return MAS_RECIENTES;
+        return switch (valor.toLowerCase()) {
+            case "precio_asc" -> Sort.by(Sort.Direction.ASC, "product.price").and(MAS_RECIENTES);
+            case "precio_desc" -> Sort.by(Sort.Direction.DESC, "product.price").and(MAS_RECIENTES);
+            default -> throw new BadRequestException("Orden no válido (usa recientes, precio_asc o precio_desc)");
+        };
+    }
+
+    private static String normalizarTipo(String type) {
+        String valor = vacioANulo(type);
+        if (valor == null) return null;
+        valor = valor.toUpperCase();
+        if (!valor.equals("VENTA") && !valor.equals("INTERCAMBIO")) {
+            throw new BadRequestException("Tipo no válido (usa VENTA o INTERCAMBIO)");
+        }
+        return valor;
+    }
+
+    private static String vacioANulo(String texto) {
+        return texto == null || texto.isBlank() ? null : texto.trim();
     }
 
     /** Todas las publicaciones del usuario, con su estado de moderación y el motivo si fue rechazada. */

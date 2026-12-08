@@ -1,5 +1,6 @@
 package com.collectiverse.collectiverse.cu.publication;
 
+import java.math.BigDecimal;
 import java.security.Principal;
 import java.util.List;
 
@@ -24,10 +25,17 @@ public class PublicationController {
         this.useCase = useCase;
     }
 
-    // GET /api/publication -> catálogo público (solo publicaciones aprobadas)
+    // GET /api/publication -> catálogo público (solo aprobadas), las más recientes primero.
+    // Filtros opcionales: ?username=&type=VENTA|INTERCAMBIO&categoryId=&minPrice=&maxPrice=&sort=recientes|precio_asc|precio_desc
     @GetMapping
-    public List<ResponsePublication> listar() {
-        return useCase.listar();
+    public List<ResponsePublication> listar(
+            @RequestParam(required = false) String username,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) Integer categoryId,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false) String sort) {
+        return useCase.listar(username, type, categoryId, minPrice, maxPrice, sort);
     }
 
     // GET /api/publication/mine -> mis publicaciones con su estado de moderación (requiere sesión)
