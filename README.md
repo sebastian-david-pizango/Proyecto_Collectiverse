@@ -284,9 +284,6 @@ el navegador recibe únicamente el `id` del desafío y la imagen.
 - **Registro:** `POST /api/auth/register` ahora también exige `captchaId` y `captchaAnswer`.
 - No requiere migración SQL (el CAPTCHA no se guarda en la base de datos).
 
-> Alcance: el CAPTCHA protege los formularios de ingreso y registro. Las peticiones posteriores siguen autenticándose con
-> HTTP Basic, por lo que `/api/me` con credenciales por Basic no lo pide. Para frenar fuerza bruta contra esa vía haría falta
-> un límite de intentos (rate limiting), que no forma parte de F01.
 
 ### Endpoints de F01
 
