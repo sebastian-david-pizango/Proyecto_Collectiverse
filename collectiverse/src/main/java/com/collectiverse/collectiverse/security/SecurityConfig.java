@@ -41,6 +41,8 @@ public class SecurityConfig {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
             .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
+            .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()      // F01: login con CAPTCHA
+            .requestMatchers(HttpMethod.GET, "/api/auth/captcha").permitAll()     // F01: imagen del CAPTCHA
             .requestMatchers("/api/admin/**").hasRole("ADMIN")
             .requestMatchers("/api/me").authenticated()
             .requestMatchers(HttpMethod.GET, "/api/publication/mine").authenticated()

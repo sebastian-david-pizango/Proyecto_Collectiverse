@@ -8,6 +8,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /** Convierte las excepciones de TODOS los casos de uso en respuestas HTTP. */
 @RestControllerAdvice
@@ -46,6 +47,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<String> handleInvalidJson(HttpMessageNotReadableException ex) {
         return ResponseEntity.badRequest().body("El cuerpo de la solicitud no es válido");
+    }
+
+    // Parámetro de la URL con formato incorrecto (ej. ?minPrice=abc) -> 400
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<String> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return ResponseEntity.badRequest().body("El parámetro '" + ex.getName() + "' no tiene un formato válido");
     }
 
     // Cualquier otro error inesperado -> 500

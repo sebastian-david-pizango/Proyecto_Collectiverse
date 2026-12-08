@@ -1,9 +1,10 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, map } from 'rxjs';
 import { API_URL } from './api';
 import {
-  ApiPublication, ModerationStatus, Product, Publication, PublicationRequest, PublicationType, PublicationUpdateRequest,
+  ApiPublication, ModerationStatus, Product, Publication, PublicationFilter, PublicationRequest, PublicationType,
+  PublicationUpdateRequest,
 } from './models';
 import { ProductService } from './product.service';
 
@@ -18,9 +19,12 @@ export class PublicationService {
   private readonly productSvc = inject(ProductService);
   private readonly url = `${API_URL}/publication`;
 
-  /** Catálogo público: el backend solo devuelve las publicaciones APROBADAS (y de usuarios no baneados). */
-  loadAll(): Observable<PublicationsWithProducts> {
-    return this.withProducts(this.http.get<ApiPublication[]>(this.url));
+  /**
+   * Catálogo público: el backend solo devuelve las publicaciones APROBADAS (y de usuarios no baneados),
+   * las más recientes primero. Los filtros (F02) y el orden los resuelve el backend.
+   */
+  loadAll(filter: PublicationFilter = {}): Observable<PublicationsWithProducts> {
+    return this.withProducts(this.http.get<ApiPublication[]>(this.url, { params: this.toParams(filter) }));
   }
 
   /** Mis publicaciones, en cualquier estado de moderación (requiere sesión). */
@@ -52,6 +56,19 @@ export class PublicationService {
       productName: products.get(p.idProduct)?.name ?? `Producto #${p.idProduct}`,
       categoryName: products.get(p.idProduct)?.categoryName ?? '—',
     }));
+  }
+
+  /** Solo envía los filtros con valor: un parámetro vacío no filtra. */
+  private toParams(f: PublicationFilter): HttpParams {
+    let params = new HttpParams();
+    const username = f.username?.trim();
+    if (username) params = params.set('username', username);
+    if (f.type) params = params.set('type', f.type);
+    if (f.categoryId != null) params = params.set('categoryId', f.categoryId);
+    if (f.minPrice != null) params = params.set('minPrice', f.minPrice);
+    if (f.maxPrice != null) params = params.set('maxPrice', f.maxPrice);
+    if (f.sort && f.sort !== 'recientes') params = params.set('sort', f.sort);
+    return params;
   }
 
   private withProducts(pubs$: Observable<ApiPublication[]>): Observable<PublicationsWithProducts> {

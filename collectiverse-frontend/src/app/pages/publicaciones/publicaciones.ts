@@ -2,7 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { errorMessage } from '../../core/api';
 import { AuthService } from '../../core/auth.service';
-import { Product, Publication, PublicationType } from '../../core/models';
+import { CatalogService } from '../../core/catalog.service';
+import { Category, Product, Publication, PublicationFilter, PublicationSort, PublicationType } from '../../core/models';
 import { PublicationService } from '../../core/publication.service';
 import { PublicationCard } from '../../shared/publication-card/publication-card';
 
@@ -13,43 +14,57 @@ import { PublicationCard } from '../../shared/publication-card/publication-card'
 })
 export class PublicacionesPage {
   private readonly pubSvc = inject(PublicationService);
+  private readonly catalog = inject(CatalogService);
   protected readonly auth = inject(AuthService);
 
-  /** Se descargan una sola vez; los filtros se aplican en el cliente (el backend no tiene /search). */
-  private readonly all = signal<Publication[]>([]);
+  /**
+   * F02: el backend devuelve el catálogo ya filtrado y ordenado (las más recientes primero);
+   * esta página solo arma los filtros y los envía.
+   */
+  protected readonly publications = signal<Publication[]>([]);
   protected readonly products = signal<Map<number, Product>>(new Map());
+  protected readonly categories = signal<Category[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly warning = signal<string | null>(null);
 
-  protected readonly username = signal('');          // texto del input
-  private readonly appliedUser = signal('');         // se aplica al pulsar "Buscar"
+  // Valores del formulario (se aplican al pulsar "Buscar"; los desplegables se aplican al elegir)
+  protected readonly username = signal('');
+  protected readonly categoryId = signal<number | null>(null);
   protected readonly typeFilter = signal<'' | PublicationType>('');
+  protected readonly minPrice = signal('');
+  protected readonly maxPrice = signal('');
+  protected readonly sort = signal<PublicationSort>('recientes');
 
-  protected readonly publications = computed(() => {
-    const user = this.appliedUser().trim().toLowerCase();
-    const type = this.typeFilter();
-    return this.all().filter(
-      p => p.status && (!user || p.username.toLowerCase().includes(user)) && (!type || p.type === type),
-    );
-  });
+  /** true si hay algún filtro aplicado: cambia el mensaje cuando no hay resultados. */
+  private readonly filtered = signal(false);
+  protected readonly emptyMessage = computed(() =>
+    this.filtered() ? 'Ninguna publicación coincide con esos filtros.' : 'Todavía no hay publicaciones.');
 
   constructor() {
+    this.catalog.listCategories().subscribe({
+      next: list => this.categories.set(list.filter(c => c.status !== false)),
+      error: () => { /* el filtro de categoría simplemente queda sin opciones */ },
+    });
     this.load();
   }
 
+  /** Pide el catálogo al backend con los filtros actuales. */
   protected load(): void {
+    const filter = this.buildFilter();
+    if (!filter) return; // precios inválidos: ya se mostró el aviso
     this.loading.set(true);
     this.error.set(null);
-    this.pubSvc.loadAll().subscribe({
+    this.pubSvc.loadAll(filter).subscribe({
       next: ({ publications, products }) => {
-        this.all.set(publications);
+        this.publications.set(publications.filter(p => p.status));
         this.products.set(products);
+        this.filtered.set(this.hasFilters(filter));
         this.loading.set(false);
       },
       error: err => {
         this.error.set(errorMessage(err));
-        this.all.set([]);
+        this.publications.set([]);
         this.loading.set(false);
       },
     });
@@ -57,16 +72,67 @@ export class PublicacionesPage {
 
   protected onSearch(event: Event): void {
     event.preventDefault();
-    this.appliedUser.set(this.username());
+    this.load();
   }
 
-  protected clearFilters(): void {
-    this.username.set('');
-    this.appliedUser.set('');
-    this.typeFilter.set('');
+  protected onCategory(value: string): void {
+    this.categoryId.set(value === '' ? null : Number(value));
+    this.load();
   }
 
   protected onTypeFilter(value: string): void {
     this.typeFilter.set(value as '' | PublicationType);
+    this.load();
+  }
+
+  protected onSort(value: string): void {
+    this.sort.set(value as PublicationSort);
+    this.load();
+  }
+
+  protected clearFilters(): void {
+    this.username.set('');
+    this.categoryId.set(null);
+    this.typeFilter.set('');
+    this.minPrice.set('');
+    this.maxPrice.set('');
+    this.sort.set('recientes');
+    this.warning.set(null);
+    this.load();
+  }
+
+  /** Convierte el formulario en filtro; devuelve null (y avisa) si el rango de precios no es válido. */
+  private buildFilter(): PublicationFilter | null {
+    const min = this.parsePrice(this.minPrice());
+    const max = this.parsePrice(this.maxPrice());
+    this.warning.set(null);
+    if (Number.isNaN(min) || Number.isNaN(max)) {
+      this.warning.set('Los precios deben ser números mayores o iguales a 0.');
+      return null;
+    }
+    if (min !== null && max !== null && min > max) {
+      this.warning.set('El precio mínimo no puede ser mayor que el máximo.');
+      return null;
+    }
+    return {
+      username: this.username(),
+      categoryId: this.categoryId(),
+      type: this.typeFilter(),
+      minPrice: min,
+      maxPrice: max,
+      sort: this.sort(),
+    };
+  }
+
+  /** '' -> null (sin filtro), número válido -> número, cualquier otra cosa -> NaN. */
+  private parsePrice(raw: string): number | null {
+    const text = raw.trim();
+    if (text === '') return null;
+    const n = Number(text);
+    return Number.isFinite(n) && n >= 0 ? n : NaN;
+  }
+
+  private hasFilters(f: PublicationFilter): boolean {
+    return !!(f.username?.trim() || f.categoryId != null || f.type || f.minPrice != null || f.maxPrice != null);
   }
 }

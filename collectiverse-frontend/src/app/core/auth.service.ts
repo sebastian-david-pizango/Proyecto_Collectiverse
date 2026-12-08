@@ -2,14 +2,17 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, map, switchMap, tap } from 'rxjs';
 import { API_URL } from './api';
-import { User } from './models';
+import { CaptchaChallenge, User } from './models';
 
 interface Session { username: string; token: string; roles: string[]; }
 
 /**
  * Autenticación HTTP Basic contra Spring Security (el backend es stateless).
  * Guarda "usuario:clave" en base64 en sessionStorage (se borra al cerrar la pestaña) y el
- * interceptor lo agrega a cada petición. Login real: se valida con GET /api/me.
+ * interceptor lo agrega a cada petición.
+ *
+ * F01: el login y el registro exigen resolver un CAPTCHA. El login se valida con POST /api/auth/login
+ * (CAPTCHA + credenciales); después la sesión sigue funcionando con HTTP Basic como siempre.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -32,9 +35,37 @@ export class AuthService {
     return s ? `Basic ${s.token}` : null;
   }
 
-  /** Verifica las credenciales con GET /api/me; si son válidas inicia la sesión. */
-  login(username: string, password: string): Observable<User> {
+  /** F01: pide un CAPTCHA nuevo (imagen + id). Cada desafío es de un solo uso y caduca a los 2 minutos. */
+  captcha(): Observable<CaptchaChallenge> {
+    return this.http.get<CaptchaChallenge>(`${API_URL}/auth/captcha`);
+  }
+
+  /** F01: valida CAPTCHA + credenciales en POST /api/auth/login; si son válidos inicia la sesión. */
+  login(username: string, password: string, captchaId: string, captchaAnswer: string): Observable<User> {
     const user = username.trim();
+    return this.http
+      .post<{ username: string; roles: string[] | string }>(`${API_URL}/auth/login`, {
+        username: user, password, captchaId, captchaAnswer,
+      })
+      .pipe(
+        map(me => this.toUser(me)),
+        tap(u => this.save({ username: u.username, token: this.encode(`${user}:${password}`), roles: u.roles })),
+      );
+  }
+
+  /** POST /api/auth/register (siempre rol USER, con CAPTCHA) y luego inicia la sesión. */
+  register(username: string, password: string, captchaId: string, captchaAnswer: string): Observable<User> {
+    const user = username.trim();
+    return this.http
+      .post<{ username: string }>(`${API_URL}/auth/register`, { username: user, password, captchaId, captchaAnswer })
+      .pipe(switchMap(() => this.startBasicSession(user, password)));
+  }
+
+  /**
+   * Inicia sesión verificando con GET /api/me, sin pedir otro CAPTCHA. Solo se usa justo después de
+   * registrarse: el CAPTCHA ya se resolvió en el registro y la contraseña acaba de crearse.
+   */
+  private startBasicSession(user: string, password: string): Observable<User> {
     const token = this.encode(`${user}:${password}`);
     return this.http
       .get<{ username: string; roles: string }>(`${API_URL}/me`, {
@@ -42,16 +73,8 @@ export class AuthService {
       })
       .pipe(
         map(me => this.toUser(me)),
-        tap(user => this.save({ username: user.username, token, roles: user.roles })),
+        tap(u => this.save({ username: u.username, token, roles: u.roles })),
       );
-  }
-
-  /** POST /api/auth/register (siempre rol USER) y luego inicia sesión. */
-  register(username: string, password: string): Observable<User> {
-    const user = username.trim();
-    return this.http
-      .post<{ username: string }>(`${API_URL}/auth/register`, { username: user, password })
-      .pipe(switchMap(() => this.login(user, password)));
   }
 
   /** GET /api/me con la sesión actual. */
@@ -67,13 +90,10 @@ export class AuthService {
     this._session.set(null);
   }
 
-  // El backend devuelve roles como "[ROLE_USER, ROLE_ADMIN]"
-  private toUser(me: { username: string; roles: string }): User {
-    const roles = String(me.roles ?? '')
-      .replace(/[\[\]]/g, '')
-      .split(',')
-      .map(r => r.trim().replace(/^ROLE_/, ''))
-      .filter(Boolean);
+  // /api/me devuelve roles como "[ROLE_USER, ROLE_ADMIN]" (texto) y /api/auth/login como lista ["ROLE_USER"]
+  private toUser(me: { username: string; roles: string[] | string }): User {
+    const raw = Array.isArray(me.roles) ? me.roles : String(me.roles ?? '').replace(/[\[\]]/g, '').split(',');
+    const roles = raw.map(r => r.trim().replace(/^ROLE_/, '')).filter(Boolean);
     return { username: me.username, roles };
   }
 

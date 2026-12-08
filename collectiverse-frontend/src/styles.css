@@ -143,3 +143,10 @@ hr { border: 0; border-top: 1px solid var(--border); margin: .5rem 0; width: 100
 .table tr:last-child td { border-bottom: 0; }
 .table .right { text-align: right; }
 .row-banned { background: color-mix(in srgb, var(--danger) 6%, transparent); }
+
+/* ---- F01: CAPTCHA ---- */
+.captcha-box { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.captcha-box img { border: 1px solid var(--border, #d9dce8); border-radius: 8px; max-width: 100%; height: auto; background: #f4f5fa; user-select: none; -webkit-user-drag: none; }
+.captcha input { letter-spacing: .25em; text-transform: uppercase; font-weight: 600; }
+.filters .price { width: 8.5rem; }
+.filters .price input { width: 100%; }

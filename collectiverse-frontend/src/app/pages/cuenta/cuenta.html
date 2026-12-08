@@ -72,6 +72,21 @@
           <input type="password" formControlName="password" autocomplete="current-password" />
           @if (invalid('login', 'password')) { <small class="err">La contraseña es obligatoria</small> }
         </label>
+        <div class="field captcha">
+          <span>Verificación (CAPTCHA) *</span>
+          <div class="captcha-box">
+            @if (captcha(); as c) {
+              <img [src]="c.image" alt="CAPTCHA: escribe los 5 caracteres de la imagen" width="200" height="70" />
+            } @else if (captchaError()) {
+              <span class="small err">No se pudo cargar el CAPTCHA</span>
+            } @else {
+              <span class="small muted">Cargando…</span>
+            }
+            <button type="button" class="btn btn-ghost" (click)="refreshCaptcha()" [disabled]="captchaLoading()" aria-label="Cargar otro CAPTCHA">↻ Otro</button>
+          </div>
+          <input type="text" formControlName="captcha" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Escribe los 5 caracteres" />
+          @if (invalid('login', 'captcha')) { <small class="err">Escribe los 5 caracteres de la imagen</small> }
+        </div>
         @if (error()) { <p class="alert alert-error">{{ error() }}</p> }
         <button type="submit" class="btn btn-primary block" [disabled]="busy()">
           {{ busy() ? 'Ingresando…' : 'Ingresar' }}
@@ -89,6 +104,21 @@
           <input type="password" formControlName="password" autocomplete="new-password" maxlength="72" />
           @if (invalid('register', 'password')) { <small class="err">Debe tener entre 6 y 72 caracteres</small> }
         </label>
+        <div class="field captcha">
+          <span>Verificación (CAPTCHA) *</span>
+          <div class="captcha-box">
+            @if (captcha(); as c) {
+              <img [src]="c.image" alt="CAPTCHA: escribe los 5 caracteres de la imagen" width="200" height="70" />
+            } @else if (captchaError()) {
+              <span class="small err">No se pudo cargar el CAPTCHA</span>
+            } @else {
+              <span class="small muted">Cargando…</span>
+            }
+            <button type="button" class="btn btn-ghost" (click)="refreshCaptcha()" [disabled]="captchaLoading()" aria-label="Cargar otro CAPTCHA">↻ Otro</button>
+          </div>
+          <input type="text" formControlName="captcha" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Escribe los 5 caracteres" />
+          @if (invalid('register', 'captcha')) { <small class="err">Escribe los 5 caracteres de la imagen</small> }
+        </div>
         @if (error()) { <p class="alert alert-error">{{ error() }}</p> }
         <button type="submit" class="btn btn-primary block" [disabled]="busy()">
           {{ busy() ? 'Creando…' : 'Crear cuenta' }}

@@ -95,6 +95,22 @@ export interface PublicationUpdateRequest {
 export interface CategoryRequest { name: string; description: string; }
 export interface CollectionRequest { idCategory: number; name: string; description: string; }
 
+// ---------- Catálogo: filtros y orden (F02) ----------
+export type PublicationSort = 'recientes' | 'precio_asc' | 'precio_desc';
+
+/** Todos los campos son opcionales; los vacíos no se envían al backend. */
+export interface PublicationFilter {
+  username?: string;
+  type?: PublicationType | '';
+  categoryId?: number | null;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  sort?: PublicationSort;
+}
+
+// ---------- CAPTCHA (F01): GET /api/auth/captcha ----------
+export interface CaptchaChallenge { id: string; image: string; }
+
 // ---------- Usuario (GET /api/me) ----------
 export interface User { username: string; roles: string[]; }
 
