@@ -30,11 +30,19 @@
       <option value="INTERCAMBIO">Intercambio</option>
     </select>
   </label>
+<<<<<<< Updated upstream
   <label class="field price">
     <span>Precio mín.</span>
     <input type="number" name="minPrice" min="0" step="0.01" inputmode="decimal" placeholder="0" [value]="minPrice()" (input)="minPrice.set($any($event.target).value)" />
   </label>
   <label class="field price">
+=======
+  <label class="field price-filter">
+    <span>Precio mín.</span>
+    <input type="number" name="minPrice" min="0" step="0.01" inputmode="decimal" placeholder="0" [value]="minPrice()" (input)="minPrice.set($any($event.target).value)" />
+  </label>
+  <label class="field price-filter">
+>>>>>>> Stashed changes
     <span>Precio máx.</span>
     <input type="number" name="maxPrice" min="0" step="0.01" inputmode="decimal" placeholder="Sin límite" [value]="maxPrice()" (input)="maxPrice.set($any($event.target).value)" />
   </label>
