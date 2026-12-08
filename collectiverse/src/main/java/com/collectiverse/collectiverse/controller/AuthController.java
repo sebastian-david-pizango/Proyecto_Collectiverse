@@ -1,25 +1,51 @@
 package com.collectiverse.collectiverse.controller;
 
 import java.util.Map;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.UserDetailsManager;
 import org.springframework.web.bind.annotation.*;
+
+import com.collectiverse.collectiverse.security.CaptchaService;
 
 @RestController
 @RequestMapping("/api")
 public class AuthController {
 
-    public record RegisterRequest(String username, String password) {}
+    // F01: tanto el registro como el login llevan la respuesta del CAPTCHA (captchaId + captchaAnswer)
+    public record RegisterRequest(String username, String password, String captchaId, String captchaAnswer) {}
+    public record LoginRequest(String username, String password, String captchaId, String captchaAnswer) {}
+
+    private static final String MSG_CAPTCHA = "El CAPTCHA es incorrecto o expiró. Inténtalo con el nuevo.";
+    private static final String MSG_CREDENCIALES = "Usuario o contraseña incorrectos";
+    private static final String MSG_BANEADO = "Tu cuenta ha sido suspendida por un administrador";
 
     private final UserDetailsManager users;
     private final PasswordEncoder encoder;
+    private final CaptchaService captcha;
+    // Hash de relleno: si el usuario no existe igual se hace un matches() para que la respuesta
+    // tarde lo mismo y no se pueda averiguar qué usuarios existen midiendo tiempos.
+    private final String dummyHash;
 
-    public AuthController(UserDetailsManager users, PasswordEncoder encoder) {
+    public AuthController(UserDetailsManager users, PasswordEncoder encoder, CaptchaService captcha) {
         this.users = users;
         this.encoder = encoder;
+        this.captcha = captcha;
+        this.dummyHash = encoder.encode("collectiverse-dummy");
+    }
+
+    /** F01 – Entrega un CAPTCHA nuevo: {id, image (data URI PNG)}. La respuesta nunca sale del servidor. */
+    @GetMapping("/auth/captcha")
+    public ResponseEntity<CaptchaService.Challenge> captcha() {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())   // cada petición debe devolver un desafío distinto
+                .body(captcha.generate());
     }
 
     @PostMapping("/auth/register")
@@ -29,6 +55,10 @@ public class AuthController {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "username (máx 50) y password (mín 6) son obligatorios"));
         }
+        // F01: el CAPTCHA se valida (y se consume) antes de tocar la tabla de usuarios
+        if (!captcha.verify(req.captchaId(), req.captchaAnswer())) {
+            return ResponseEntity.badRequest().body(Map.of("error", MSG_CAPTCHA));
+        }
         if (users.userExists(req.username())) {
             return ResponseEntity.status(409).body(Map.of("error", "El usuario ya existe"));
         }
@@ -37,6 +67,43 @@ public class AuthController {
                 .roles("USER")                       // siempre USER; ADMIN solo lo crea AdminInicial
                 .build());
         return ResponseEntity.status(201).body(Map.of("username", req.username()));
+    }
+
+    /**
+     * F01 – Login con CAPTCHA. Valida el CAPTCHA y luego las credenciales; si todo es correcto responde
+     * {username, roles}. A partir de ahí el cliente sigue usando HTTP Basic como antes (backend stateless).
+     */
+    @PostMapping("/auth/login")
+    public ResponseEntity<?> login(@RequestBody LoginRequest req) {
+        if (req.username() == null || req.username().isBlank()
+                || req.password() == null || req.password().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Usuario y contraseña son obligatorios"));
+        }
+        if (!captcha.verify(req.captchaId(), req.captchaAnswer())) {
+            return ResponseEntity.badRequest().body(Map.of("error", MSG_CAPTCHA));
+        }
+
+        UserDetails user;
+        try {
+            user = users.loadUserByUsername(req.username());
+        } catch (UsernameNotFoundException e) {
+            encoder.matches(req.password(), dummyHash);
+            return unauthorized(MSG_CREDENCIALES);
+        }
+        if (!encoder.matches(req.password(), user.getPassword())) {
+            return unauthorized(MSG_CREDENCIALES);
+        }
+        // Solo se revela el baneo cuando la contraseña es correcta (igual que hace el login Basic)
+        if (!user.isEnabled()) {
+            return unauthorized(MSG_BANEADO);
+        }
+        return ResponseEntity.ok(Map.of(
+                "username", user.getUsername(),
+                "roles", user.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList()));
+    }
+
+    private ResponseEntity<?> unauthorized(String message) {
+        return ResponseEntity.status(401).body(Map.of("error", message));
     }
 
     @GetMapping("/me")
