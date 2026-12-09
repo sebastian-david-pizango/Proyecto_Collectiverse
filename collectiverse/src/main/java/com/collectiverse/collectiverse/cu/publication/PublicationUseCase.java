@@ -171,7 +171,6 @@ public class PublicationUseCase {
     /** Guarda una publicación como BORRADOR. No pasa por moderación y no aparece en el catálogo. */
     @Transactional
     public ResponsePublication guardarBorrador(RequestPublicationDraft request, String usuario) {
-        // Exigimos producto porque la BD lo pide
         Product product = repoProduct.findById(request.idProduct())
                 .orElseThrow(() -> new ProductNotFoundException(request.idProduct()));
 
