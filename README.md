@@ -322,52 +322,6 @@ Ejemplo: `GET /api/publication?categoryId=2&type=VENTA&minPrice=50&maxPrice=200&
   *Limpiar* vuelve al estado inicial (todo, más recientes primero).
 - No requiere migración SQL.
 
-## Administración: moderación (F07) y baneo (F08)
-
-Hay un **panel de administrador** (`/admin`) con una ventana distinta a la del usuario normal. Un usuario con `ROLE_ADMIN`
-entra directo a ese panel al iniciar sesión; los demás no pueden acceder (el backend responde 403 en `/api/admin/**`).
-
-### Antes de levantar el backend: migración SQL (una sola vez)
-
-Las tablas se crean a mano en Neon, así que ejecuta [`collectiverse/sql/migracion_f07_f08.sql`](collectiverse/sql/migracion_f07_f08.sql)
-en la consola SQL de Neon. Agrega las columnas de moderación a `publication` y las de baneo a `users`.
-Las publicaciones que ya existían quedan **APROBADAS**, así que siguen visibles.
-
-### Primer administrador
-
-Define la variable de entorno `ADMIN_PASSWORD` antes de arrancar: `AdminInicial` crea el usuario `admin` (roles ADMIN y USER)
-si no existe. Desde el panel (**Usuarios → Hacer admin**) ese administrador puede nombrar a otros.
-
-### F07 – Moderación de publicaciones
-
-- Toda publicación **nueva o editada** queda `PENDIENTE` y **no es visible** en el catálogo público.
-- Un administrador la **aprueba** o la **rechaza con un motivo obligatorio**; el dueño ve el motivo en *Mi cuenta* y puede editarla,
-  lo que la devuelve a revisión.
-- Solo las `APROBADAS` aparecen en `GET /api/publication`. El dueño ve las suyas, en cualquier estado, en `GET /api/publication/mine`.
-
-### F08 – Baneo de usuarios
-
-- Un administrador puede **banear** (con motivo) y **reactivar** usuarios. El baneo usa `users.enabled = false`: Spring Security
-  rechaza el login con el mensaje *"Tu cuenta ha sido suspendida por un administrador"* y, si ya tenía la sesión abierta,
-  se le cierra en su siguiente petición.
-- Las publicaciones de un usuario baneado se ocultan del catálogo.
-- Reglas de protección: no se puede banear a un administrador ni a uno mismo, ni quitarse el propio rol de administrador.
-
-### Endpoints nuevos
-
-| Método y ruta | Quién | Descripción |
-|---|---|---|
-| `GET /api/publication/mine` | usuario | Mis publicaciones con su estado de moderación |
-| `PUT /api/publication/{id}` | dueño | Edita la publicación completa (título, descripción, estado, datos del producto e intercambios); vuelve a `PENDIENTE` |
-| `GET /api/admin/publications?status=` | admin | Lista por estado (`PENDIENTE`, `APROBADA`, `RECHAZADA`) o todas |
-| `PUT /api/admin/publications/{id}/approve` | admin | Aprueba |
-| `PUT /api/admin/publications/{id}/reject` | admin | Rechaza. Body: `{"reason": "..."}` |
-| `GET /api/admin/users` | admin | Usuarios con roles y estado de baneo |
-| `PUT /api/admin/users/{username}/ban` | admin | Banea. Body: `{"reason": "..."}` |
-| `PUT /api/admin/users/{username}/unban` | admin | Reactiva |
-| `PUT /api/admin/users/{username}/grant-admin` | admin | Otorga el rol ADMIN |
-| `PUT /api/admin/users/{username}/revoke-admin` | admin | Quita el rol ADMIN |
-
 ## Edición de publicaciones (F03)
 
 Antes, `PUT /api/publication/{id}` solo permitía cambiar el **título, la descripción y los intercambios**. Ahora el dueño puede
@@ -469,6 +423,53 @@ ALTER TABLE publication DROP CONSTRAINT ck_publication_moderation;
 -- 2. Crear la regla nueva aceptando BORRADOR
 ALTER TABLE publication ADD CONSTRAINT ck_publication_moderation 
 CHECK (moderation_status IN ('BORRADOR', 'PENDIENTE', 'APROBADA', 'RECHAZADA'));
+```
+
+## Administración: moderación (F07) y baneo (F08)
+
+Hay un **panel de administrador** (`/admin`) con una ventana distinta a la del usuario normal. Un usuario con `ROLE_ADMIN`
+entra directo a ese panel al iniciar sesión; los demás no pueden acceder (el backend responde 403 en `/api/admin/**`).
+
+### Antes de levantar el backend: migración SQL (una sola vez)
+
+Las tablas se crean a mano en Neon, así que ejecuta [`collectiverse/sql/migracion_f07_f08.sql`](collectiverse/sql/migracion_f07_f08.sql)
+en la consola SQL de Neon. Agrega las columnas de moderación a `publication` y las de baneo a `users`.
+Las publicaciones que ya existían quedan **APROBADAS**, así que siguen visibles.
+
+### Primer administrador
+
+Define la variable de entorno `ADMIN_PASSWORD` antes de arrancar: `AdminInicial` crea el usuario `admin` (roles ADMIN y USER)
+si no existe. Desde el panel (**Usuarios → Hacer admin**) ese administrador puede nombrar a otros.
+
+### F07 – Moderación de publicaciones
+
+- Toda publicación **nueva o editada** queda `PENDIENTE` y **no es visible** en el catálogo público.
+- Un administrador la **aprueba** o la **rechaza con un motivo obligatorio**; el dueño ve el motivo en *Mi cuenta* y puede editarla,
+  lo que la devuelve a revisión.
+- Solo las `APROBADAS` aparecen en `GET /api/publication`. El dueño ve las suyas, en cualquier estado, en `GET /api/publication/mine`.
+
+### F08 – Baneo de usuarios
+
+- Un administrador puede **banear** (con motivo) y **reactivar** usuarios. El baneo usa `users.enabled = false`: Spring Security
+  rechaza el login con el mensaje *"Tu cuenta ha sido suspendida por un administrador"* y, si ya tenía la sesión abierta,
+  se le cierra en su siguiente petición.
+- Las publicaciones de un usuario baneado se ocultan del catálogo.
+- Reglas de protección: no se puede banear a un administrador ni a uno mismo, ni quitarse el propio rol de administrador.
+
+### Endpoints nuevos
+
+| Método y ruta | Quién | Descripción |
+|---|---|---|
+| `GET /api/publication/mine` | usuario | Mis publicaciones con su estado de moderación |
+| `PUT /api/publication/{id}` | dueño | Edita la publicación completa (título, descripción, estado, datos del producto e intercambios); vuelve a `PENDIENTE` |
+| `GET /api/admin/publications?status=` | admin | Lista por estado (`PENDIENTE`, `APROBADA`, `RECHAZADA`) o todas |
+| `PUT /api/admin/publications/{id}/approve` | admin | Aprueba |
+| `PUT /api/admin/publications/{id}/reject` | admin | Rechaza. Body: `{"reason": "..."}` |
+| `GET /api/admin/users` | admin | Usuarios con roles y estado de baneo |
+| `PUT /api/admin/users/{username}/ban` | admin | Banea. Body: `{"reason": "..."}` |
+| `PUT /api/admin/users/{username}/unban` | admin | Reactiva |
+| `PUT /api/admin/users/{username}/grant-admin` | admin | Otorga el rol ADMIN |
+| `PUT /api/admin/users/{username}/revoke-admin` | admin | Quita el rol ADMIN |
 
 ## Cómo subir cambios (rama personal → main)
 
