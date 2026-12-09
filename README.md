@@ -522,10 +522,10 @@ Cada uno hizo diferentes partes de la base de datos con los casos de uso que se 
 
 | Integrante | Responsabilidad |
 |---|---|
-| Joel Choquepata | Casos de uso: Controller y el service|
-| Joaquin Torres | Spring Security |
-| Sebastian David | Entidades y conexión con la base de datos|
-| Franco Rojas | Casos de uso: Excepciones, response y request|
+| Joel Choquepata | Casos de uso: Controller y el service|F03: Se debe permitir editar la publicación. Y F05: Permitir guardar modo borrador para que todavía no se publique.|
+| Joaquin Torres | Spring Security |F07: Un administrador debe moderar las publicaciones que se van a crear/editar y si no rechazar la publicación. Y F08: El administrador debe tener la posibilidad de banear a un usuario.|
+| Sebastian David | Entidades y conexión con la base de datos|F04: Permitir la búsqueda por nombre y descripción del producto. Y F06: Implementar el carrito de compra.|
+| Franco Rojas | Casos de uso: Excepciones, response y request|F01: Utilizar CAPTCHA para login. registro. Y F02: Las publicaciones recientes deberían colocarse al inicio, pero además debe potenciarse el filtro (Categoría, Tipo, Precio)|
 
 ## Entregables
 
