@@ -29,6 +29,7 @@ export class PublicacionesPage {
   protected readonly warning = signal<string | null>(null);
 
   // Valores del formulario (se aplican al pulsar "Buscar"; los desplegables se aplican al elegir)
+  protected readonly q = signal(''); // F04: texto libre (nombre del producto, título o descripción)
   protected readonly username = signal('');
   protected readonly categoryId = signal<number | null>(null);
   protected readonly typeFilter = signal<'' | PublicationType>('');
@@ -38,8 +39,13 @@ export class PublicacionesPage {
 
   /** true si hay algún filtro aplicado: cambia el mensaje cuando no hay resultados. */
   private readonly filtered = signal(false);
-  protected readonly emptyMessage = computed(() =>
-    this.filtered() ? 'Ninguna publicación coincide con esos filtros.' : 'Todavía no hay publicaciones.');
+  /** Texto buscado en la última consulta (para mostrarlo junto al conteo de resultados). */
+  protected readonly searchedText = signal('');
+  protected readonly emptyMessage = computed(() => {
+    const text = this.searchedText();
+    if (text) return `Ninguna publicación coincide con "${text}" y los filtros elegidos.`;
+    return this.filtered() ? 'Ninguna publicación coincide con esos filtros.' : 'Todavía no hay publicaciones.';
+  });
 
   constructor() {
     this.catalog.listCategories().subscribe({
@@ -60,6 +66,7 @@ export class PublicacionesPage {
         this.publications.set(publications.filter(p => p.status));
         this.products.set(products);
         this.filtered.set(this.hasFilters(filter));
+        this.searchedText.set(filter.q?.trim() ?? '');
         this.loading.set(false);
       },
       error: err => {
@@ -91,6 +98,7 @@ export class PublicacionesPage {
   }
 
   protected clearFilters(): void {
+    this.q.set('');
     this.username.set('');
     this.categoryId.set(null);
     this.typeFilter.set('');
@@ -115,6 +123,7 @@ export class PublicacionesPage {
       return null;
     }
     return {
+      q: this.q(),
       username: this.username(),
       categoryId: this.categoryId(),
       type: this.typeFilter(),
@@ -133,6 +142,6 @@ export class PublicacionesPage {
   }
 
   private hasFilters(f: PublicationFilter): boolean {
-    return !!(f.username?.trim() || f.categoryId != null || f.type || f.minPrice != null || f.maxPrice != null);
+    return !!(f.q?.trim() || f.username?.trim() || f.categoryId != null || f.type || f.minPrice != null || f.maxPrice != null);
   }
 }

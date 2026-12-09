@@ -40,6 +40,7 @@ public class PublicationUseCase {
      * Catálogo público (F07 + F02): solo publicaciones APROBADAS y de usuarios no baneados.
      * Siempre sale ordenado: las más recientes primero (o por precio si se pide). Todos los filtros son opcionales.
      *
+     * @param q          (F04) texto a buscar en el nombre del producto y en el título o la descripción de la publicación
      * @param username   texto contenido en el nombre del vendedor
      * @param type       VENTA o INTERCAMBIO
      * @param categoryId categoría del producto publicado
@@ -48,9 +49,13 @@ public class PublicationUseCase {
      * @param sort       recientes (por defecto), precio_asc o precio_desc
      */
     @Transactional(readOnly = true)
-    public List<ResponsePublication> listar(String username, String type, Integer categoryId,
+    public List<ResponsePublication> listar(String q, String username, String type, Integer categoryId,
             BigDecimal minPrice, BigDecimal maxPrice, String sort) {
         String tipo = normalizarTipo(type);
+        String busqueda = vacioANulo(q);
+        if (busqueda != null && busqueda.length() > MAX_BUSQUEDA) {
+            throw new BadRequestException("La búsqueda no puede superar los " + MAX_BUSQUEDA + " caracteres");
+        }
         if (minPrice != null && minPrice.signum() < 0 || maxPrice != null && maxPrice.signum() < 0) {
             throw new BadRequestException("El precio no puede ser negativo");
         }
@@ -60,14 +65,16 @@ public class PublicationUseCase {
         Sort orden = ordenar(sort);
 
         Set<String> baneados = users.bannedUsernames();
-        return repository.findAll(PublicationSpecs.catalogo(vacioANulo(username), tipo, categoryId, minPrice, maxPrice), orden)
+        return repository.findAll(PublicationSpecs.catalogo(busqueda, vacioANulo(username), tipo, categoryId, minPrice, maxPrice), orden)
                 .stream()
                 .filter(p -> !baneados.contains(p.getUsername()))
                 .map(PublicationMapper::aResponse)
                 .toList();
     }
 
-    // --- F02: validación de los parámetros de filtro/orden ---
+    // --- F02/F04: validación de los parámetros de filtro/orden/búsqueda ---
+
+    private static final int MAX_BUSQUEDA = 100;
 
     private static final Sort MAS_RECIENTES = Sort.by(Sort.Direction.DESC, "date").and(Sort.by(Sort.Direction.DESC, "id"));
 
