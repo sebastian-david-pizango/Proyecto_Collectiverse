@@ -14,7 +14,8 @@ export interface ApiProduct {
 export interface ApiProductImage { id: number; idProduct: number; url: string; order: number | null; status: boolean; }
 
 export type PublicationType = 'VENTA' | 'INTERCAMBIO';
-export type ModerationStatus = 'PENDIENTE' | 'APROBADA' | 'RECHAZADA';
+// F05: se agrega BORRADOR
+export type ModerationStatus = 'BORRADOR' | 'PENDIENTE' | 'APROBADA' | 'RECHAZADA';
 
 export interface PublicationExchange {
   id: number;
@@ -34,11 +35,18 @@ export interface ApiPublication {
   date: string;
   exchanges: PublicationExchange[];
   status: boolean;
-  // Moderación (F07): el catálogo público solo trae las APROBADAS
+  // Moderación (F07 + F05): el catálogo público solo trae las APROBADAS
   moderationStatus: string;
   moderationReason: string | null;
   moderatedBy: string | null;
   moderatedAt: string | null;
+  // Datos del producto (el backend ahora los incluye para precargar la edición)
+  productName: string;
+  price: number;
+  stock: number;
+  idCategory: number;
+  idCollection: number | null;
+  images: ProductImage[];
 }
 
 export interface Category { id: number; name: string; description: string | null; status: boolean; }
@@ -85,11 +93,37 @@ export interface PublicationRequest {
   exchanges: { requestedName: string; description: string; quantity: number }[];
 }
 
-/** Edición: el producto y el tipo no cambian; al guardar vuelve a moderación. */
+/** Edición: el tipo no cambia; se edita la publicación y su producto. Al guardar vuelve a moderación. */
 export interface PublicationUpdateRequest {
   title: string;
   description: string;
+  state: string;
+  productName: string;
+  price: number;
+  stock: number;
+  idCategory: number;
+  idCollection: number | null;
+  images: { url: string; order: number }[];
   exchanges: { requestedName: string; description: string; quantity: number }[];
+}
+
+// ---------- F05: borradores ----------
+
+/** Intercambio dentro de un borrador: todos los campos son opcionales. */
+export interface PublicationDraftExchange {
+  requestedName?: string | null;
+  description?: string | null;
+  quantity?: number | null;
+}
+
+/** Cuerpo para crear/actualizar un borrador. Todos los campos son opcionales. */
+export interface PublicationDraft {
+  idProduct?: number | null;
+  title?: string | null;
+  description?: string | null;
+  type?: PublicationType | null;
+  state?: string | null;
+  exchanges?: PublicationDraftExchange[] | null;
 }
 
 export interface CategoryRequest { name: string; description: string; }

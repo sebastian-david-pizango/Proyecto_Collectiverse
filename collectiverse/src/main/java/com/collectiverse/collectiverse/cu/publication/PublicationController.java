@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
 
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublication;
+import com.collectiverse.collectiverse.cu.publication.request.RequestPublicationDraft;
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublicationUpdate;
 import com.collectiverse.collectiverse.cu.publication.response.ResponsePublication;
 
@@ -40,14 +41,13 @@ public class PublicationController {
         return useCase.listar(q, username, type, categoryId, minPrice, maxPrice, sort);
     }
 
-    // GET /api/publication/mine -> mis publicaciones con su estado de moderación (requiere sesión)
+    // GET /api/publication/mine -> mis publicaciones (incluye borradores)
     @GetMapping("/mine")
     public List<ResponsePublication> listarMias(Principal principal) {
         return useCase.listarMias(principal.getName());
     }
 
-    // GET /api/publication/{id} -> consulta una (404 si no existe o si no está aprobada y no es tuya)
-    // "auth" es null cuando quien consulta no inició sesión
+    // GET /api/publication/{id} -> consulta una (404 si no existe o no es pública y no es tuya)
     @GetMapping("/{id}")
     public ResponsePublication consultar(@PathVariable Integer id, Authentication auth) {
         String usuario = auth == null ? null : auth.getName();
@@ -60,14 +60,39 @@ public class PublicationController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ResponsePublication registrar(@Valid @RequestBody RequestPublication request, Principal principal) {
-        // El usuario sale de la sesión autenticada, no del body
         return useCase.registrar(request, principal.getName());
     }
 
-    // PUT /api/publication/{id} -> edita (solo el dueño); vuelve a quedar PENDIENTE
+    // PUT /api/publication/{id} -> edita (solo el dueño, no borradores); vuelve a PENDIENTE
     @PutMapping("/{id}")
     public ResponsePublication editar(@PathVariable Integer id,
             @Valid @RequestBody RequestPublicationUpdate request, Principal principal) {
         return useCase.editar(id, request, principal.getName());
+    }
+
+    // -----------------------------------------------------------------
+    // F05 — Borradores
+    // -----------------------------------------------------------------
+
+    // POST /api/publication/draft -> guarda como borrador (campos opcionales)
+    @PostMapping("/draft")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ResponsePublication guardarBorrador(@Valid @RequestBody RequestPublicationDraft request,
+            Principal principal) {
+        return useCase.guardarBorrador(request, principal.getName());
+    }
+
+    // PUT /api/publication/{id}/draft -> actualiza un borrador existente (sigue siendo borrador)
+    @PutMapping("/{id}/draft")
+    public ResponsePublication actualizarBorrador(@PathVariable Integer id,
+            @Valid @RequestBody RequestPublicationDraft request, Principal principal) {
+        return useCase.actualizarBorrador(id, request, principal.getName());
+    }
+
+    // POST /api/publication/{id}/submit -> envía el borrador a moderación (validación estricta)
+    @PostMapping("/{id}/submit")
+    public ResponsePublication enviarAModeracion(@PathVariable Integer id,
+            @Valid @RequestBody RequestPublication request, Principal principal) {
+        return useCase.enviarAModeracion(id, request, principal.getName());
     }
 }
