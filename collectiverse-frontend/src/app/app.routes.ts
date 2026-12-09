@@ -20,6 +20,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/publicar/publicar').then(m => m.PublicarPage),
   },
   {
+    path: 'carrito',
+    title: 'Mi carrito · Collectiverse',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/carrito/carrito').then(m => m.CarritoPage),
+  },
+  {
     path: 'publicaciones/:id/editar',
     title: 'Editar publicación · Collectiverse',
     canActivate: [authGuard],

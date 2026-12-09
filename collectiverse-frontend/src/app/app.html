@@ -15,6 +15,7 @@
       <nav class="nav">
         <a routerLink="/publicaciones" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Publicaciones</a>
         <a routerLink="/publicar" routerLinkActive="active">Publicar</a>
+        <a routerLink="/carrito" routerLinkActive="active">Carrito@if (cart.count() > 0) { <span class="count">{{ cart.count() }}</span> }</a>
         <a routerLink="/cuenta" routerLinkActive="active">Mi cuenta</a>
       </nav>
     }

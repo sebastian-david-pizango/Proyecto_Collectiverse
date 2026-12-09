@@ -49,4 +49,21 @@
   }
 
   <p class="small muted">&#64;{{ publication().username }} · {{ publication().date | date: 'dd/MM/yyyy' }}</p>
+
+  @if (canBuy()) {
+    <div class="card-actions">
+      @if (!auth.isLoggedIn()) {
+        <a routerLink="/cuenta" [queryParams]="{ returnUrl: '/publicaciones' }" class="btn btn-ghost block">Ingresa para comprar</a>
+      } @else if (soldOut()) {
+        <button type="button" class="btn btn-ghost block" disabled>Agotado</button>
+      } @else {
+        <button type="button" class="btn btn-primary block" (click)="addToCart()">Agregar al carrito</button>
+      }
+      @if (feedback(); as f) {
+        <p class="alert small" [class.alert-ok]="f.ok" [class.alert-error]="!f.ok" role="status">
+          {{ f.text }}@if (f.ok) { · <a routerLink="/carrito">Ver carrito</a> }
+        </p>
+      }
+    </div>
+  }
 </article>
