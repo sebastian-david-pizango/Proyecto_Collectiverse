@@ -1,0 +1,67 @@
+<section class="page-head">
+  <div>
+    <h1>Mi carrito</h1>
+    <p class="muted">Productos en venta que quieres comprar.</p>
+  </div>
+  <a routerLink="/publicaciones" class="btn btn-ghost">← Seguir explorando</a>
+</section>
+
+@if (error()) { <p class="alert alert-error">{{ error() }}</p> }
+
+@if (items().length === 0) {
+  <div class="card center">
+    <p class="muted">Tu carrito está vacío.</p>
+    <a routerLink="/publicaciones" class="btn btn-primary">Ver publicaciones</a>
+  </div>
+} @else {
+  <div class="cart">
+    <div class="cart-list">
+      @for (item of items(); track item.idPublication) {
+        <article class="card cart-item">
+          <div class="thumb">
+            @if (item.imageUrl; as url) {
+              <img [src]="url" [alt]="item.productName" loading="lazy" (error)="hideBrokenImage($event)" />
+            }
+          </div>
+
+          <div class="cart-info">
+            <h3>{{ item.title }}</h3>
+            <p class="muted">{{ item.productName }}</p>
+            <p class="small muted">Vendedor: &#64;{{ item.seller }} · {{ item.unitPrice | currency }} c/u</p>
+          </div>
+
+          <div class="cart-side">
+            <div class="qty" role="group" [attr.aria-label]="'Cantidad de ' + item.productName">
+              <button type="button" class="btn btn-ghost" aria-label="Quitar una unidad"
+                [disabled]="item.quantity <= 1"
+                (click)="changeQty(item, item.quantity - 1)">−</button>
+              <input type="number" min="1" [max]="item.stock" [value]="item.quantity" aria-label="Cantidad"
+                (change)="onQtyInput(item, $any($event.target))" />
+              <button type="button" class="btn btn-ghost" aria-label="Agregar una unidad"
+                [disabled]="item.quantity >= item.stock"
+                (click)="changeQty(item, item.quantity + 1)">+</button>
+            </div>
+            <strong class="subtotal">{{ item.unitPrice * item.quantity | currency }}</strong>
+            <button type="button" class="btn btn-ghost" (click)="remove(item)">Quitar</button>
+          </div>
+        </article>
+      }
+    </div>
+
+    <aside class="card cart-summary">
+      <h2>Resumen</h2>
+      <div class="summary-row"><span class="muted">Productos</span><span>{{ count() }}</span></div>
+      <div class="summary-row total"><span>Total</span><strong>{{ total() | currency }}</strong></div>
+
+      @if (confirmingClear()) {
+        <p class="small">¿Vaciar todo el carrito?</p>
+        <div class="actions">
+          <button type="button" class="btn btn-danger" (click)="clear()">Sí, vaciar</button>
+          <button type="button" class="btn btn-ghost" (click)="confirmingClear.set(false)">Cancelar</button>
+        </div>
+      } @else {
+        <button type="button" class="btn btn-ghost block" (click)="confirmingClear.set(true)">Vaciar carrito</button>
+      }
+    </aside>
+  </div>
+}

@@ -26,16 +26,19 @@ public class PublicationController {
         this.useCase = useCase;
     }
 
-    // GET /api/publication -> catálogo público (solo aprobadas)
+    // GET /api/publication -> catálogo público (solo aprobadas), las más recientes primero.
+    // Filtros opcionales: ?q=&username=&type=VENTA|INTERCAMBIO&categoryId=&minPrice=&maxPrice=&sort=recientes|precio_asc|precio_desc
+    // F04: ?q= busca por texto en el nombre del producto y en el título/descripción de la publicación
     @GetMapping
     public List<ResponsePublication> listar(
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) String username,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) Integer categoryId,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(required = false) String sort) {
-        return useCase.listar(username, type, categoryId, minPrice, maxPrice, sort);
+        return useCase.listar(q, username, type, categoryId, minPrice, maxPrice, sort);
     }
 
     // GET /api/publication/mine -> mis publicaciones (incluye borradores)

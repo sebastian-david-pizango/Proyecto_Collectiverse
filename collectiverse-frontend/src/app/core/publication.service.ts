@@ -74,6 +74,8 @@ export class PublicationService {
 
   private toParams(f: PublicationFilter): HttpParams {
     let params = new HttpParams();
+    const q = f.q?.trim();
+    if (q) params = params.set('q', q);
     const username = f.username?.trim();
     if (username) params = params.set('username', username);
     if (f.type) params = params.set('type', f.type);
