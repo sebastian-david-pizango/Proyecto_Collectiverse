@@ -14,10 +14,15 @@ import com.collectiverse.collectiverse.cu.publication.exception.PublicationNotFo
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublication;
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublication.RequestPublicationExchange;
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublicationUpdate;
+import com.collectiverse.collectiverse.cu.publication.request.RequestPublicationUpdate.RequestProductImage;
 import com.collectiverse.collectiverse.cu.publication.response.ResponsePublication;
+import com.collectiverse.collectiverse.dominio.entity.Category;
+import com.collectiverse.collectiverse.dominio.entity.CollectionEntity;
 import com.collectiverse.collectiverse.dominio.entity.ModerationStatus;
 import com.collectiverse.collectiverse.dominio.entity.Product;
 import com.collectiverse.collectiverse.dominio.entity.Publication;
+import com.collectiverse.collectiverse.dominio.repository.RepoCategory;
+import com.collectiverse.collectiverse.dominio.repository.RepoCollection;
 import com.collectiverse.collectiverse.dominio.repository.RepoProduct;
 import com.collectiverse.collectiverse.dominio.repository.RepoPublication;
 import com.collectiverse.collectiverse.security.UserAccountsDao;
@@ -28,11 +33,16 @@ public class PublicationUseCase {
 
     private final RepoPublication repository;
     private final RepoProduct repoProduct;
+    private final RepoCategory repoCategory;     // OJO: ajusta el nombre si tu repositorio se llama distinto
+    private final RepoCollection repoCollection; // OJO: ajusta el nombre si tu repositorio se llama distinto
     private final UserAccountsDao users;
 
-    public PublicationUseCase(RepoPublication repository, RepoProduct repoProduct, UserAccountsDao users) {
+    public PublicationUseCase(RepoPublication repository, RepoProduct repoProduct,
+            RepoCategory repoCategory, RepoCollection repoCollection, UserAccountsDao users) {
         this.repository = repository;
         this.repoProduct = repoProduct;
+        this.repoCategory = repoCategory;
+        this.repoCollection = repoCollection;
         this.users = users;
     }
 
@@ -147,17 +157,47 @@ public class PublicationUseCase {
     }
 
     /**
-     * Edita título, descripción e intercambios. Solo el dueño puede editar (para otro usuario
-     * responde 404). La publicación vuelve a PENDIENTE y deja de ser pública hasta que se apruebe.
+     * Edita toda la publicación: título, descripción, estado, intercambios y los datos del producto
+     * (nombre, precio, stock, categoría, colección e imágenes). Solo el dueño puede editar (para otro
+     * usuario responde 404). La publicación vuelve a PENDIENTE y deja de ser pública hasta que se apruebe.
      */
     @Transactional
     public ResponsePublication editar(Integer id, RequestPublicationUpdate request, String usuario) {
         Publication p = repository.findById(id)
                 .filter(x -> x.getUsername().equals(usuario))
                 .orElseThrow(() -> new PublicationNotFoundException(id));
+
+        // --- Datos de la publicación ---
         p.setTitle(request.title());
         p.setDescription(request.description());
+        p.setState(request.state());
         p.setModifiedBy(usuario);
+
+        // --- Datos del producto ---
+        Category category = repoCategory.findById(request.idCategory())
+                .orElseThrow(() -> new BadRequestException("La categoría indicada no existe"));
+        CollectionEntity collection = null;
+        if (request.idCollection() != null) {
+            collection = repoCollection.findById(request.idCollection())
+                    .orElseThrow(() -> new BadRequestException("La colección indicada no existe"));
+        }
+        Product product = p.getProduct();
+        product.setName(request.productName());
+        product.setPrice(request.price());
+        product.setStock(request.stock());
+        product.setCategory(category);
+        product.setCollection(collection); // null = sin colección
+        product.setModifiedBy(usuario);
+        if (request.images() != null) { // null = dejar las imágenes como están
+            product.getImages().clear(); // orphanRemoval borra las anteriores
+            for (RequestProductImage img : request.images()) {
+                product.addImage(img.url(), img.order());
+            }
+            product.getImages().forEach(i -> i.setCreatedBy(usuario));
+        }
+        repoProduct.save(product);
+
+        // --- Intercambios (solo publicaciones de INTERCAMBIO) ---
         if ("INTERCAMBIO".equals(p.getType())) {
             p.getExchanges().clear(); // orphanRemoval borra los anteriores
             if (request.exchanges() != null) {
@@ -167,6 +207,8 @@ public class PublicationUseCase {
             }
             p.getExchanges().forEach(x -> x.setCreatedBy(usuario));
         }
+
+        // --- Moderación: toda edición vuelve a revisión ---
         p.setModerationStatus(ModerationStatus.PENDIENTE);
         p.setModerationReason(null);
         p.setModeratedBy(null);

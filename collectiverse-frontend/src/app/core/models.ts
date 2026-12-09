@@ -39,6 +39,13 @@ export interface ApiPublication {
   moderationReason: string | null;
   moderatedBy: string | null;
   moderatedAt: string | null;
+  // Datos del producto (el backend ahora los incluye para precargar la edición)
+  productName: string;
+  price: number;
+  stock: number;
+  idCategory: number;
+  idCollection: number | null;
+  images: ProductImage[];
 }
 
 export interface Category { id: number; name: string; description: string | null; status: boolean; }
@@ -85,10 +92,17 @@ export interface PublicationRequest {
   exchanges: { requestedName: string; description: string; quantity: number }[];
 }
 
-/** Edición: el producto y el tipo no cambian; al guardar vuelve a moderación. */
+/** Edición: el tipo no cambia; se edita la publicación y su producto. Al guardar vuelve a moderación. */
 export interface PublicationUpdateRequest {
   title: string;
   description: string;
+  state: string;
+  productName: string;
+  price: number;
+  stock: number;
+  idCategory: number;
+  idCollection: number | null;
+  images: { url: string; order: number }[];
   exchanges: { requestedName: string; description: string; quantity: number }[];
 }
 
