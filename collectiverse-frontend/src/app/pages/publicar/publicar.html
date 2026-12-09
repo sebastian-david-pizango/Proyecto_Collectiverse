@@ -1,7 +1,15 @@
 <section class="page-head">
   <div>
-    <h1>Publicar</h1>
-    <p class="muted">Registra el producto y crea la publicación que lo contiene. Se publicará como <strong>{{ auth.username() }}</strong> y un administrador la revisará antes de que sea visible en el catálogo.</p>
+    <h1>{{ isEditingDraft() ? 'Editar borrador' : 'Publicar' }}</h1>
+    <p class="muted">
+      @if (isEditingDraft()) {
+        Este borrador <strong>no es visible</strong> en el catálogo. Puedes seguir guardándolo o enviarlo a moderación.
+      } @else {
+        Registra el producto y crea la publicación que lo contiene. Se publicará como
+        <strong>{{ auth.username() }}</strong> y un administrador la revisará antes de que sea visible en el catálogo.
+        También puedes guardarlo como <strong>borrador</strong> sin enviarlo aún.
+      }
+    </p>
   </div>
 </section>
 
@@ -113,9 +121,20 @@
 
   @if (formError()) { <p class="alert alert-error">{{ formError() }}</p> }
 
-  <div class="actions">
+  <!-- BOTONES F05 -->
+  <div class="actions" style="display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1rem;">
+    <button type="button" class="btn btn-ghost" [disabled]="saving()" (click)="saveDraft()">
+      {{ saving() ? 'Guardando…' : (isEditingDraft() ? 'Guardar cambios del borrador' : 'Guardar como borrador') }}
+    </button>
+
     <button type="submit" class="btn btn-primary" [disabled]="saving()">
-      {{ saving() ? 'Publicando…' : 'Publicar' }}
+      @if (saving()) { 
+        Enviando… 
+      } @else if (isEditingDraft()) { 
+        Enviar a moderación 
+      } @else { 
+        Publicar 
+      }
     </button>
   </div>
 </form>

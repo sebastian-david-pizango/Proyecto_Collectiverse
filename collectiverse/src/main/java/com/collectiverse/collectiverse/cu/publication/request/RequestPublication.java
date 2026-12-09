@@ -22,7 +22,7 @@ public record RequestPublication(
         @NotBlank(message = "El estado es obligatorio")
         @Size(max = 20, message = "El estado no puede pasar de 20 caracteres")
         String state,
-        @Valid List<RequestPublicationExchange> exchanges) { // intercambios que se piden (opcional)
+        @Valid List<RequestPublicationExchange> exchanges) {
 
     /** Producto que el publicador pide a cambio. */
     public record RequestPublicationExchange(

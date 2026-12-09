@@ -358,7 +358,7 @@ si no existe. Desde el panel (**Usuarios → Hacer admin**) ese administrador pu
 | Método y ruta | Quién | Descripción |
 |---|---|---|
 | `GET /api/publication/mine` | usuario | Mis publicaciones con su estado de moderación |
-| `PUT /api/publication/{id}` | dueño | Edita título, descripción e intercambios; vuelve a `PENDIENTE` |
+| `PUT /api/publication/{id}` | dueño | Edita la publicación completa (título, descripción, estado, datos del producto e intercambios); vuelve a `PENDIENTE` |
 | `GET /api/admin/publications?status=` | admin | Lista por estado (`PENDIENTE`, `APROBADA`, `RECHAZADA`) o todas |
 | `PUT /api/admin/publications/{id}/approve` | admin | Aprueba |
 | `PUT /api/admin/publications/{id}/reject` | admin | Rechaza. Body: `{"reason": "..."}` |
@@ -367,6 +367,108 @@ si no existe. Desde el panel (**Usuarios → Hacer admin**) ese administrador pu
 | `PUT /api/admin/users/{username}/unban` | admin | Reactiva |
 | `PUT /api/admin/users/{username}/grant-admin` | admin | Otorga el rol ADMIN |
 | `PUT /api/admin/users/{username}/revoke-admin` | admin | Quita el rol ADMIN |
+
+## Edición de publicaciones (F03)
+
+Antes, `PUT /api/publication/{id}` solo permitía cambiar el **título, la descripción y los intercambios**. Ahora el dueño puede
+editar **toda la publicación**: además de lo anterior, el **estado** y los datos del **producto** (nombre, precio, stock, categoría,
+colección e imágenes). Todo se guarda en **una sola petición y dentro de una transacción**, así que si algo falla no queda el
+producto editado a medias.
+
+### Body de `PUT /api/publication/{id}`
+
+| Campo | Obligatorio | Descripción |
+|---|---|---|
+| `title` | sí | Título (máx. 100) |
+| `description` | no | Descripción (máx. 255) |
+| `state` | sí | Estado de la publicación (máx. 20). El frontend envía el que ya tenía |
+| `productName` | sí | Nombre del producto (máx. 100) |
+| `price` | sí | Precio, `>= 0`, hasta 8 enteros y 2 decimales (coincide con `NUMERIC(10,2)`) |
+| `stock` | sí | Stock, entero `>= 0` |
+| `idCategory` | sí | Categoría del producto (debe existir) |
+| `idCollection` | no | Colección del producto (debe existir). `null` = sin colección |
+| `images` | no | Lista de `{ "url", "order" }`. Si se envía, **reemplaza** las imágenes anteriores; si es `null`, no se tocan |
+| `exchanges` | no | Intercambios solicitados. Solo aplica a publicaciones de tipo `INTERCAMBIO` |
+
+Ejemplo:
+
+```json
+{
+  "title": "Vendo Dragon Ball Tomo 1",
+  "description": "En muy buen estado",
+  "state": "ACTIVA",
+  "productName": "Dragon Ball Tomo 1",
+  "price": 49.90,
+  "stock": 3,
+  "idCategory": 1,
+  "idCollection": null,
+  "images": [{ "url": "https://ejemplo.com/foto1.jpg", "order": 1 }],
+  "exchanges": []
+}
+```
+
+### Reglas
+
+- Solo el **dueño** puede editar; para cualquier otro usuario responde `404`, igual que si la publicación no existiera.
+- El **tipo** (`VENTA` / `INTERCAMBIO`) y el producto al que apunta la publicación **no cambian**: lo que se edita es el contenido del producto.
+- Valores inválidos responden `400` con un mensaje claro: precio o stock negativo, falta un campo obligatorio, categoría o colección inexistente.
+- Al guardar, la publicación vuelve a `PENDIENTE` y se limpian el motivo y los datos de la moderación anterior (F07).
+- La respuesta (`ResponsePublication`) ahora incluye `productName`, `price`, `stock`, `idCategory`, `idCollection` e `images`
+  (solo las activas, ordenadas), para poder precargar el formulario de edición con una sola consulta.
+- Si un mismo producto estuviera en más de una publicación, cambiar su precio o stock desde una afecta a todas.
+- No requiere migración SQL.
+
+### Archivos modificados
+
+| Capa | Archivo | Cambio |
+|---|---|---|
+| Backend | `cu/publication/request/RequestPublicationUpdate.java` | Se agregan los campos del producto, el estado y las imágenes, con sus validaciones |
+| Backend | `cu/publication/response/ResponsePublication.java` | Se agregan los datos del producto y las imágenes |
+| Backend | `cu/publication/PublicationMapper.java` | Llena los campos nuevos (imágenes activas y ordenadas) |
+| Backend | `cu/publication/PublicationUseCase.java` | `editar` actualiza publicación, producto, imágenes e intercambios |
+| Frontend | `core/models.ts` | `ApiPublication` con los campos nuevos y `PublicationUpdateRequest` ampliado |
+| Frontend | `editar.ts` / `editar.html` | Formulario completo (producto + publicación), con el mismo patrón que `/publicar` |
+
+### Frontend
+
+La pantalla de edición (`/publicaciones/{id}/editar`, botón **Editar** en *Mi cuenta*) ahora se divide en dos bloques, igual que *Publicar*:
+
+1. **Producto:** categoría, colección (se filtra según la categoría), nombre, stock, precio e imágenes (URL).
+2. **Publicación:** título, descripción y, si es de intercambio, los artículos que se piden a cambio.
+
+Todos los campos vienen precargados y el botón **Guardar y enviar a revisión** manda un solo `PUT` al backend.
+
+## Guardado de borradores (F05)
+
+Anteriormente, cualquier publicación debía completar todos los campos obligatorios y se enviaba directamente a moderación (quedaba `PENDIENTE`). Ahora el usuario puede **guardar una publicación como borrador** para terminarla después. Un borrador **no es visible** en el catálogo público, no pasa por revisión y solo el dueño puede verlo en *Mis publicaciones* hasta que decida enviarlo a moderación.
+
+### Endpoints nuevos
+
+| Método y ruta | Quién | Descripción |
+|---|---|---|
+| `POST /api/publication/draft` | usuario | Crea un borrador. Todos los campos son opcionales. Queda en estado `BORRADOR` |
+| `PUT /api/publication/{id}/draft` | dueño | Actualiza un borrador existente (sigue siendo `BORRADOR`) |
+| `POST /api/publication/{id}/submit` | dueño | Envía el borrador a moderación con validación estricta. Cambia a `PENDIENTE` |
+
+### Reglas
+
+- Los borradores solo son visibles para su **dueño** en `GET /api/publication/mine`. En `GET /api/publication` (catálogo) no aparecen, porque la consulta exige `moderationStatus = APROBADA`.
+- Si otro usuario intenta consultar un borrador ajeno (`GET /api/publication/{id}`), recibe un `404`, igual que si no existiera.
+- Al enviar el borrador a moderación (`/submit`), el backend exige el cuerpo completo de una publicación normal (`RequestPublication`): título, tipo, estado y producto. Si falta algo, responde `400`.
+- Al editar un borrador, se **mantiene** en estado `BORRADOR` (no salta a `PENDIENTE` hasta que se envíe a moderación).
+- El formulario de edición general (`PUT /api/publication/{id}`) ahora bloquea los borradores: si se intenta usar, responde `404` para forzar el uso de `/draft`.
+
+### Base de datos (migración en Neon)
+
+Se debe agregar el estado `BORRADOR` a la restricción de la tabla `publication`. Ejecutar una sola vez en la consola de Neon:
+
+```sql
+-- 1. Eliminar la regla vieja
+ALTER TABLE publication DROP CONSTRAINT ck_publication_moderation;
+
+-- 2. Crear la regla nueva aceptando BORRADOR
+ALTER TABLE publication ADD CONSTRAINT ck_publication_moderation 
+CHECK (moderation_status IN ('BORRADOR', 'PENDIENTE', 'APROBADA', 'RECHAZADA'));
 
 ## Cómo subir cambios (rama personal → main)
 

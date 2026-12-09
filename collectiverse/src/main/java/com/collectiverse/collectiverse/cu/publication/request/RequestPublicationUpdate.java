@@ -45,7 +45,7 @@ public record RequestPublicationUpdate(
         @Valid List<RequestProductImage> images,    // opcional: null = no tocar las imágenes
 
         // --- Intercambios ---
-        @Valid List<RequestPublicationExchange> exchanges) { // solo aplica a publicaciones de INTERCAMBIO
+        @Valid List<RequestPublicationExchange> exchanges) {
 
     /** Imagen del producto. Si se envía la lista, reemplaza a las anteriores. */
     public record RequestProductImage(

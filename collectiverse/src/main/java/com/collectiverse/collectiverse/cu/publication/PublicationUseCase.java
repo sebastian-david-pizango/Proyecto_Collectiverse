@@ -13,6 +13,7 @@ import com.collectiverse.collectiverse.cu.shared.exception.BadRequestException;
 import com.collectiverse.collectiverse.cu.publication.exception.PublicationNotFoundException;
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublication;
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublication.RequestPublicationExchange;
+import com.collectiverse.collectiverse.cu.publication.request.RequestPublicationDraft;
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublicationUpdate;
 import com.collectiverse.collectiverse.cu.publication.request.RequestPublicationUpdate.RequestProductImage;
 import com.collectiverse.collectiverse.cu.publication.response.ResponsePublication;
@@ -27,14 +28,14 @@ import com.collectiverse.collectiverse.dominio.repository.RepoProduct;
 import com.collectiverse.collectiverse.dominio.repository.RepoPublication;
 import com.collectiverse.collectiverse.security.UserAccountsDao;
 
-/** Caso de uso: consultar, registrar y editar Publication (toda publicación nueva o editada pasa por moderación). */
+/** Caso de uso: consultar, registrar, editar y guardar borradores de Publication. */
 @Service
 public class PublicationUseCase {
 
     private final RepoPublication repository;
     private final RepoProduct repoProduct;
-    private final RepoCategory repoCategory;     // OJO: ajusta el nombre si tu repositorio se llama distinto
-    private final RepoCollection repoCollection; // OJO: ajusta el nombre si tu repositorio se llama distinto
+    private final RepoCategory repoCategory;
+    private final RepoCollection repoCollection;
     private final UserAccountsDao users;
 
     public PublicationUseCase(RepoPublication repository, RepoProduct repoProduct,
@@ -46,17 +47,10 @@ public class PublicationUseCase {
         this.users = users;
     }
 
-    /**
-     * Catálogo público (F07 + F02): solo publicaciones APROBADAS y de usuarios no baneados.
-     * Siempre sale ordenado: las más recientes primero (o por precio si se pide). Todos los filtros son opcionales.
-     *
-     * @param username   texto contenido en el nombre del vendedor
-     * @param type       VENTA o INTERCAMBIO
-     * @param categoryId categoría del producto publicado
-     * @param minPrice   precio mínimo del producto (inclusive)
-     * @param maxPrice   precio máximo del producto (inclusive)
-     * @param sort       recientes (por defecto), precio_asc o precio_desc
-     */
+    // ---------------------------------------------------------------------
+    // Catálogo público (F07 + F02)
+    // ---------------------------------------------------------------------
+
     @Transactional(readOnly = true)
     public List<ResponsePublication> listar(String username, String type, Integer categoryId,
             BigDecimal minPrice, BigDecimal maxPrice, String sort) {
@@ -76,8 +70,6 @@ public class PublicationUseCase {
                 .map(PublicationMapper::aResponse)
                 .toList();
     }
-
-    // --- F02: validación de los parámetros de filtro/orden ---
 
     private static final Sort MAS_RECIENTES = Sort.by(Sort.Direction.DESC, "date").and(Sort.by(Sort.Direction.DESC, "id"));
 
@@ -105,7 +97,10 @@ public class PublicationUseCase {
         return texto == null || texto.isBlank() ? null : texto.trim();
     }
 
-    /** Todas las publicaciones del usuario, con su estado de moderación y el motivo si fue rechazada. */
+    // ---------------------------------------------------------------------
+    // Mis publicaciones (incluye borradores)
+    // ---------------------------------------------------------------------
+
     @Transactional(readOnly = true)
     public List<ResponsePublication> listarMias(String usuario) {
         return repository.findByUsernameAndStatusTrueOrderByDateDesc(usuario).stream()
@@ -113,10 +108,6 @@ public class PublicationUseCase {
                 .toList();
     }
 
-    /**
-     * Una publicación no aprobada solo la ven su dueño y los administradores;
-     * para el resto responde 404, igual que si no existiera.
-     */
     @Transactional(readOnly = true)
     public ResponsePublication consultar(Integer id, String usuario, boolean admin) {
         Publication p = repository.findById(id)
@@ -131,40 +122,138 @@ public class PublicationUseCase {
         return PublicationMapper.aResponse(p);
     }
 
+    // ---------------------------------------------------------------------
+    // Registrar (publicación normal, va a PENDIENTE)
+    // ---------------------------------------------------------------------
+
     @Transactional
     public ResponsePublication registrar(RequestPublication request, String usuario) {
-        // El producto publicado debe existir
         Product product = repoProduct.findById(request.idProduct())
                 .orElseThrow(() -> new ProductNotFoundException(request.idProduct()));
         Publication p = new Publication();
-        p.setUsername(usuario); // dueño de la publicación
+        p.setUsername(usuario);
         p.setProduct(product);
         p.setTitle(request.title());
         p.setDescription(request.description());
         p.setType(request.type());
         p.setState(request.state());
         p.setCreatedBy(usuario);
-        p.setModerationStatus(ModerationStatus.PENDIENTE); // F07: espera la revisión de un administrador
-        // Agrega los intercambios solicitados, si los hay
+        p.setModerationStatus(ModerationStatus.PENDIENTE);
         if (request.exchanges() != null) {
             for (RequestPublicationExchange item : request.exchanges()) {
                 p.addExchange(item.requestedName(), item.description(), item.quantity());
             }
         }
-        // Los intercambios nuevos también necesitan createdBy (campo obligatorio)
         p.getExchanges().forEach(x -> x.setCreatedBy(usuario));
         return PublicationMapper.aResponse(repository.save(p));
     }
 
+    // ---------------------------------------------------------------------
+    // F05 — Borrador: guardar / actualizar / enviar a moderación
+    // ---------------------------------------------------------------------
+
+    /** Guarda una publicación como BORRADOR. No pasa por moderación y no aparece en el catálogo. */
+    @Transactional
+    public ResponsePublication guardarBorrador(RequestPublicationDraft request, String usuario) {
+        // Exigimos producto porque la BD lo pide
+        Product product = repoProduct.findById(request.idProduct())
+                .orElseThrow(() -> new ProductNotFoundException(request.idProduct()));
+
+        Publication p = new Publication();
+        p.setUsername(usuario);
+        p.setCreatedBy(usuario);
+        p.setModerationStatus(ModerationStatus.BORRADOR);
+        p.setProduct(product);
+        
+        // Textos por defecto
+        p.setTitle(request.title() != null && !request.title().isBlank() ? request.title() : "Sin título");
+        p.setDescription(request.description() != null ? request.description() : "");
+        p.setType(request.type() != null ? request.type() : "VENTA");
+        p.setState(request.state() != null ? request.state() : "ACTIVA");
+
+        if (request.exchanges() != null) {
+            for (RequestPublicationExchange item : request.exchanges()) {
+                p.addExchange(item.requestedName(), item.description(), item.quantity());
+            }
+            p.getExchanges().forEach(x -> x.setCreatedBy(usuario));
+        }
+        return PublicationMapper.aResponse(repository.save(p));
+    }
+
+    /** Actualiza un borrador existente. Sigue siendo BORRADOR. */
+    @Transactional
+    public ResponsePublication actualizarBorrador(Integer id, RequestPublicationDraft request, String usuario) {
+        Publication p = repository.findById(id)
+                .filter(x -> x.getUsername().equals(usuario))
+                .filter(x -> ModerationStatus.BORRADOR.equals(x.getModerationStatus()))
+                .orElseThrow(() -> new PublicationNotFoundException(id));
+
+        if (request.title() != null)       p.setTitle(request.title());
+        if (request.description() != null) p.setDescription(request.description());
+        if (request.type() != null)        p.setType(request.type());
+        if (request.state() != null)       p.setState(request.state());
+        if (request.idProduct() != null) {
+            Product product = repoProduct.findById(request.idProduct())
+                    .orElseThrow(() -> new ProductNotFoundException(request.idProduct()));
+            p.setProduct(product);
+        }
+        p.setModifiedBy(usuario);
+
+        if (request.exchanges() != null) {
+            p.getExchanges().clear();
+            for (RequestPublicationExchange item : request.exchanges()) {
+                p.addExchange(item.requestedName(), item.description(), item.quantity());
+            }
+            p.getExchanges().forEach(x -> x.setCreatedBy(usuario));
+        }
+        // Sigue siendo BORRADOR
+        return PublicationMapper.aResponse(repository.save(p));
+    }
+
     /**
-     * Edita toda la publicación: título, descripción, estado, intercambios y los datos del producto
-     * (nombre, precio, stock, categoría, colección e imágenes). Solo el dueño puede editar (para otro
-     * usuario responde 404). La publicación vuelve a PENDIENTE y deja de ser pública hasta que se apruebe.
+     * Envía un borrador a moderación. Aquí SÍ se exige el RequestPublication completo
+     * (título, tipo, estado, producto). Pasa a PENDIENTE.
      */
+    @Transactional
+    public ResponsePublication enviarAModeracion(Integer id, RequestPublication request, String usuario) {
+        Publication p = repository.findById(id)
+                .filter(x -> x.getUsername().equals(usuario))
+                .filter(x -> ModerationStatus.BORRADOR.equals(x.getModerationStatus()))
+                .orElseThrow(() -> new PublicationNotFoundException(id));
+
+        Product product = repoProduct.findById(request.idProduct())
+                .orElseThrow(() -> new ProductNotFoundException(request.idProduct()));
+        p.setProduct(product);
+        p.setTitle(request.title());
+        p.setDescription(request.description());
+        p.setType(request.type());
+        p.setState(request.state());
+        p.setModifiedBy(usuario);
+
+        p.getExchanges().clear();
+        if (request.exchanges() != null) {
+            for (RequestPublicationExchange item : request.exchanges()) {
+                p.addExchange(item.requestedName(), item.description(), item.quantity());
+            }
+        }
+        p.getExchanges().forEach(x -> x.setCreatedBy(usuario));
+
+        p.setModerationStatus(ModerationStatus.PENDIENTE);
+        p.setModerationReason(null);
+        p.setModeratedBy(null);
+        p.setModeratedAt(null);
+        return PublicationMapper.aResponse(repository.save(p));
+    }
+
+    // ---------------------------------------------------------------------
+    // Editar (publicación normal) — bloquea borradores
+    // ---------------------------------------------------------------------
+
     @Transactional
     public ResponsePublication editar(Integer id, RequestPublicationUpdate request, String usuario) {
         Publication p = repository.findById(id)
                 .filter(x -> x.getUsername().equals(usuario))
+                .filter(x -> !ModerationStatus.BORRADOR.equals(x.getModerationStatus())) // los borradores se editan con actualizarBorrador
                 .orElseThrow(() -> new PublicationNotFoundException(id));
 
         // --- Datos de la publicación ---
@@ -186,10 +275,10 @@ public class PublicationUseCase {
         product.setPrice(request.price());
         product.setStock(request.stock());
         product.setCategory(category);
-        product.setCollection(collection); // null = sin colección
+        product.setCollection(collection);
         product.setModifiedBy(usuario);
-        if (request.images() != null) { // null = dejar las imágenes como están
-            product.getImages().clear(); // orphanRemoval borra las anteriores
+        if (request.images() != null) {
+            product.getImages().clear();
             for (RequestProductImage img : request.images()) {
                 product.addImage(img.url(), img.order());
             }
@@ -199,7 +288,7 @@ public class PublicationUseCase {
 
         // --- Intercambios (solo publicaciones de INTERCAMBIO) ---
         if ("INTERCAMBIO".equals(p.getType())) {
-            p.getExchanges().clear(); // orphanRemoval borra los anteriores
+            p.getExchanges().clear();
             if (request.exchanges() != null) {
                 for (RequestPublicationExchange item : request.exchanges()) {
                     p.addExchange(item.requestedName(), item.description(), item.quantity());
