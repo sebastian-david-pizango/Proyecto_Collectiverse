@@ -14,7 +14,7 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 
 /**
- * F02 – Filtros del catálogo público. Cada filtro solo se agrega a la consulta si trae valor,
+ * F02/F04 – Filtros y búsqueda del catálogo público. Cada filtro solo se agrega a la consulta si trae valor,
  * así no hace falta una consulta distinta por cada combinación (y se evitan los problemas de
  * PostgreSQL con parámetros nulos sin tipo).
  */
@@ -23,7 +23,7 @@ final class PublicationSpecs {
     private PublicationSpecs() {
     }
 
-    static Specification<Publication> catalogo(String username, String type, Integer categoryId,
+    static Specification<Publication> catalogo(String q, String username, String type, Integer categoryId,
             BigDecimal minPrice, BigDecimal maxPrice) {
         return (root, query, cb) -> {
             List<Predicate> filtros = new ArrayList<>();
@@ -39,17 +39,29 @@ final class PublicationSpecs {
             if (type != null) {
                 filtros.add(cb.equal(root.get("type"), type));
             }
-            if (categoryId != null || minPrice != null || maxPrice != null) {
-                Join<Publication, Product> product = root.join("product");
-                if (categoryId != null) {
-                    filtros.add(cb.equal(product.get("category").get("id"), categoryId));
+            // El producto se une una sola vez, solo si algún filtro lo necesita
+            Join<Publication, Product> product = (q != null || categoryId != null || minPrice != null || maxPrice != null)
+                    ? root.join("product") : null;
+
+            // F04: cada palabra escrita debe aparecer en el nombre del producto, el título o la descripción
+            // (sin distinguir mayúsculas). "pikachu holo" -> deben estar las dos palabras, en cualquier campo.
+            if (q != null) {
+                for (String palabra : q.toLowerCase().split("\\s+")) {
+                    String patron = "%" + escaparLike(palabra) + "%";
+                    filtros.add(cb.or(
+                            cb.like(cb.lower(product.<String>get("name")), patron, '\\'),
+                            cb.like(cb.lower(root.<String>get("title")), patron, '\\'),
+                            cb.like(cb.lower(root.<String>get("description")), patron, '\\')));
                 }
-                if (minPrice != null) {
-                    filtros.add(cb.greaterThanOrEqualTo(product.<BigDecimal>get("price"), minPrice));
-                }
-                if (maxPrice != null) {
-                    filtros.add(cb.lessThanOrEqualTo(product.<BigDecimal>get("price"), maxPrice));
-                }
+            }
+            if (categoryId != null) {
+                filtros.add(cb.equal(product.get("category").get("id"), categoryId));
+            }
+            if (minPrice != null) {
+                filtros.add(cb.greaterThanOrEqualTo(product.<BigDecimal>get("price"), minPrice));
+            }
+            if (maxPrice != null) {
+                filtros.add(cb.lessThanOrEqualTo(product.<BigDecimal>get("price"), maxPrice));
             }
             return cb.and(filtros.toArray(new Predicate[0]));
         };

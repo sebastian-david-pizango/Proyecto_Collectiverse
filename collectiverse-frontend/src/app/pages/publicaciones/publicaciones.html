@@ -11,6 +11,10 @@
 </section>
 
 <form class="card filters" (submit)="onSearch($event)">
+  <label class="field search">
+    <span>Buscar productos</span>
+    <input type="search" name="q" maxlength="100" [value]="q()" (input)="q.set($any($event.target).value)" placeholder="Nombre o descripción del producto…" />
+  </label>
   <label class="field grow">
     <span>Usuario</span>
     <input type="search" name="username" [value]="username()" (input)="username.set($any($event.target).value)" placeholder="coleccionista" />
@@ -61,10 +65,12 @@
 } @else if (publications().length === 0) {
   <p class="muted center">{{ emptyMessage() }}</p>
 } @else {
-  <p class="muted">{{ publications().length }} publicación(es){{ sort() === 'recientes' ? ' · más recientes primero' : '' }}</p>
+  <p class="muted">
+    {{ publications().length }} publicación(es){{ searchedText() ? ' para "' + searchedText() + '"' : '' }}{{ sort() === 'recientes' ? ' · más recientes primero' : '' }}
+  </p>
   <div class="cards">
     @for (p of publications(); track p.id) {
-      <app-publication-card [publication]="p" [product]="products().get(p.idProduct) ?? null" />
+      <app-publication-card [publication]="p" [product]="products().get(p.idProduct) ?? null" [showCart]="true" />
     }
   </div>
 }

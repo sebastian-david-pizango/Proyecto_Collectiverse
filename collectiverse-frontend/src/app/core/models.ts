@@ -134,12 +134,27 @@ export type PublicationSort = 'recientes' | 'precio_asc' | 'precio_desc';
 
 /** Todos los campos son opcionales; los vacíos no se envían al backend. */
 export interface PublicationFilter {
+  /** F04: texto a buscar en el nombre del producto y en el título/descripción de la publicación */
+  q?: string;
   username?: string;
   type?: PublicationType | '';
   categoryId?: number | null;
   minPrice?: number | null;
   maxPrice?: number | null;
   sort?: PublicationSort;
+}
+
+// ---------- Carrito de compra (F06): solo visual, se guarda en el navegador ----------
+/** Copia de lo necesario para mostrar el producto en el carrito (no hay backend). */
+export interface CartItem {
+  idPublication: number;
+  title: string;
+  productName: string;
+  seller: string;
+  unitPrice: number;
+  stock: number;
+  imageUrl: string | null;
+  quantity: number;
 }
 
 // ---------- CAPTCHA (F01): GET /api/auth/captcha ----------
