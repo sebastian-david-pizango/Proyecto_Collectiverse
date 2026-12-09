@@ -392,6 +392,32 @@ La pantalla de edición (`/publicaciones/{id}/editar`, botón **Editar** en *Mi 
 
 Todos los campos vienen precargados y el botón **Guardar y enviar a revisión** manda un solo `PUT` al backend.
 
+### F04 – Búsqueda por nombre y descripción
+
+Antes el catálogo solo se filtraba por usuario, categoría, tipo y precio. Ahora `GET /api/publication` acepta el parámetro
+**`q`**, que busca texto libre en tres campos: el **nombre del producto**, el **título** y la **descripción** de la publicación.
+
+| Parámetro | Ejemplo | Descripción |
+|---|---|---|
+| `q` | `?q=pikachu holo` | Texto a buscar. No distingue mayúsculas |
+
+Ejemplo: `GET /api/publication?q=dragon ball&type=VENTA&sort=precio_asc`
+
+#### Reglas
+
+- Se separa el texto en palabras y **cada palabra debe aparecer** en alguno de los tres campos (`pikachu holo` encuentra
+  "Pikachu" en el nombre y "holo" en la descripción).
+- Se combina con los demás filtros (F02) y respeta F07/F08: solo `APROBADAS` y de usuarios no baneados.
+- Los caracteres `%` y `_` se tratan como texto normal, no como comodines del `LIKE`.
+- Máximo 100 caracteres; si se supera responde `400`. Un `q` vacío no filtra.
+- El producto no tiene campo "descripción" propio (esa vive en la publicación), por eso se busca en ambos sitios.
+- No requiere migración SQL.
+
+#### Frontend
+
+En `/publicaciones` hay una caja **Buscar productos** sobre los demás filtros. Se aplica al pulsar **Buscar** (o Enter),
+muestra el texto buscado junto al conteo de resultados y *Limpiar* también lo borra.
+
 ## Guardado de borradores (F05)
 
 Anteriormente, cualquier publicación debía completar todos los campos obligatorios y se enviaba directamente a moderación (quedaba `PENDIENTE`). Ahora el usuario puede **guardar una publicación como borrador** para terminarla después. Un borrador **no es visible** en el catálogo público, no pasa por revisión y solo el dueño puede verlo en *Mis publicaciones* hasta que decida enviarlo a moderación.
@@ -424,6 +450,44 @@ ALTER TABLE publication DROP CONSTRAINT ck_publication_moderation;
 ALTER TABLE publication ADD CONSTRAINT ck_publication_moderation 
 CHECK (moderation_status IN ('BORRADOR', 'PENDIENTE', 'APROBADA', 'RECHAZADA'));
 ```
+
+
+### F06 – Carrito de compra (solo visual)
+
+El carrito es **solo del frontend**: no hay endpoints, entidades ni tablas. Se guarda en `localStorage` del navegador,
+**separado por usuario** (`collectiverse.cart.<usuario>`).
+
+#### Funcionamiento
+
+- Cada publicación de **VENTA** del catálogo tiene el botón **Agregar al carrito**. Si ya estaba, suma una unidad.
+- No se puede agregar más que el **stock** del producto. Si está agotado el botón aparece deshabilitado.
+- No aparece el botón en publicaciones propias, en intercambios ni para el administrador. Sin sesión pide ingresar.
+- El menú muestra **Carrito** con la cantidad de unidades. La ruta `/carrito` exige sesión.
+- En `/carrito` se puede **cambiar la cantidad** (botones o escribiéndola), **quitar** un producto, **vaciar** (con confirmación)
+  y ver el **subtotal por producto y el total**.
+
+#### Limitaciones
+
+- El carrito vive en ese navegador: no se comparte entre equipos.
+- El precio y el stock quedan como estaban al agregar el producto; si el vendedor los cambia, el carrito no se entera.
+- No hay "Finalizar compra": el modelo de datos no tiene pedidos.
+
+### Archivos modificados / creados
+
+| Capa | Archivo | Cambio |
+|---|---|---|
+| Backend | `cu/publication/PublicationController.java` | Nuevo parámetro `q` en `GET /api/publication` |
+| Backend | `cu/publication/PublicationUseCase.java` | `listar` recibe `q`, valida el largo y lo pasa al filtro |
+| Backend | `cu/publication/PublicationSpecs.java` | Filtro de texto sobre nombre del producto, título y descripción |
+| Frontend | `core/models.ts` | Campo `q` en `PublicationFilter` y tipo `CartItem` |
+| Frontend | `core/publication.service.ts` | Envía `q` al backend |
+| Frontend | `pages/publicaciones/publicaciones.ts` / `.html` | Caja de búsqueda y texto buscado en el conteo |
+| Frontend | `core/cart.service.ts` (nuevo) | Carrito en `localStorage`, por usuario |
+| Frontend | `pages/carrito/carrito.ts` / `.html` (nuevos) | Pantalla del carrito |
+| Frontend | `shared/publication-card/publication-card.ts` / `.html` | Botón **Agregar al carrito** |
+| Frontend | `app.routes.ts` | Ruta `/carrito` protegida con `authGuard` |
+| Frontend | `app.ts` / `app.html` | Carga el carrito al iniciar sesión y enlace con contador |
+| Frontend | `styles.css` | Estilos del buscador y del carrito |
 
 ## Administración: moderación (F07) y baneo (F08)
 
