@@ -490,20 +490,6 @@ git merge <tu-rama>
 git push origin main
 ```
 
-### Formato del commit
-
-Cada commit lleva un **título corto** (qué se hizo) y una **descripción breve** (para qué se implementó y por qué):
-
-```
-feat(F01): CAPTCHA en login y registro
-
-Se conectó CaptchaService a POST /api/auth/login y /api/auth/register.
-Se implementó para evitar registros y accesos automatizados (bots / fuerza bruta);
-es de un solo uso y caduca a los 2 minutos.
-```
-
-Prefijos usados: `feat` (funcionalidad nueva), `fix` (corrección), `docs` (documentación), `test` (pruebas), `refactor`.
-
 ## Flujo de trabajo en equipo
 
 ### Ramas
