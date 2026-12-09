@@ -428,4 +428,4 @@ Cada uno hizo diferentes partes de la base de datos con los casos de uso que se 
 ## Entregables
 
 - **Video de la implementación (YouTube):**
-- |'https://youtu.be/1sGQfpHJzcY'|
+- |'https://youtube.com/playlist?list=PLQcF750IHQ_U&si=0QoGYyOWCPdg2x0j'|
