@@ -392,7 +392,7 @@ La pantalla de edición (`/publicaciones/{id}/editar`, botón **Editar** en *Mi 
 
 Todos los campos vienen precargados y el botón **Guardar y enviar a revisión** manda un solo `PUT` al backend.
 
-### F04 – Búsqueda por nombre y descripción
+### F04 – Búsqueda por nombre y descripción 
 
 Antes el catálogo solo se filtraba por usuario, categoría, tipo y precio. Ahora `GET /api/publication` acepta el parámetro
 **`q`**, que busca texto libre en tres campos: el **nombre del producto**, el **título** y la **descripción** de la publicación.
