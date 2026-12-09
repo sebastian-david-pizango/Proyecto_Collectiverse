@@ -243,11 +243,10 @@ export class PublicarPage {
     const v = this.form.getRawValue();
     this.saving.set(true);
 
-    // Creamos el producto SIEMPRE, aunque falten datos (usamos valores por defecto)
     const product$ = this.createdProduct
       ? of(this.createdProduct)
       : this.productSvc.create({
-          idCategory: v.categoryId ?? 1, // Pon 1 o el ID de una categoría que sepas que existe
+          idCategory: v.categoryId ?? 1, 
           idCollection: v.collectionId,
           name: v.name.trim() || 'Producto borrador',
           stock: v.stock || 1,
@@ -266,7 +265,7 @@ export class PublicarPage {
         }),
         switchMap((product) => {
           const body: PublicationDraft = {
-            idProduct: product.id, // Ya no enviamos null, enviamos el ID del producto creado
+            idProduct: product.id, 
             title: v.title.trim() || 'Sin título',
             description: v.description.trim() || '',
             type: v.type || 'VENTA',

@@ -44,7 +44,14 @@
           @for (p of myPublications(); track p.id) {
             <div class="mod-item">
               <app-publication-card [publication]="p" [product]="products().get(p.idProduct) ?? null" [showModeration]="true" />
-              <a [routerLink]="['/publicaciones', p.id, 'editar']" class="btn btn-ghost block">Editar</a>
+              
+              <!-- BOTÓN EDITAR CONDICIONAL (F05) -->
+              @if (p.moderationStatus === 'BORRADOR') {
+                <a [routerLink]="['/publicar']" [queryParams]="{ draft: p.id }" class="btn btn-ghost block">Continuar borrador</a>
+              } @else {
+                <a [routerLink]="['/publicaciones', p.id, 'editar']" class="btn btn-ghost block">Editar</a>
+              }
+
             </div>
           }
         </div>
